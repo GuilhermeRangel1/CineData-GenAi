@@ -185,7 +185,7 @@ function App() {
       ) : page === 'chatbot' ? (
         <ChatbotHub isAdmin={session?.usuario.role === 'admin'} isAuthenticated={Boolean(session)} />
       ) : page === 'analytics' ? (
-        <AnalyticsDashboard onOpenMovie={setSelected} />
+        <AnalyticsDashboard onOpenMovie={setSelected} isAdmin={session?.usuario.role === 'admin'} />
       ) : page === 'taste-map' ? (
         <TasteMap onOpenMovie={setSelected} revision={revision} />
       ) : (

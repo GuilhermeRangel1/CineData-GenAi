@@ -26,7 +26,7 @@ it('exibe indicadores administrativos e atualiza o período consultado', async (
   vi.stubGlobal('fetch', fetcher)
   const openMovie = vi.fn()
 
-  render(<AnalyticsDashboard onOpenMovie={openMovie} />)
+  render(<AnalyticsDashboard isAdmin onOpenMovie={openMovie} />)
 
   expect(await screen.findByText('Filmes no catálogo')).toBeInTheDocument()
   expect(screen.getByText('Ficção científica')).toBeInTheDocument()
@@ -37,4 +37,13 @@ it('exibe indicadores administrativos e atualiza o período consultado', async (
   ))
   await userEvent.click(screen.getByRole('button', { name: /A Chegada/ }))
   expect(openMovie).toHaveBeenCalledWith('movie-1')
+})
+
+it('não carrega Analytics sem a sessão administrativa', async () => {
+  const fetcher = vi.fn()
+  vi.stubGlobal('fetch', fetcher)
+  render(<AnalyticsDashboard isAdmin={false} onOpenMovie={vi.fn()} />)
+
+  expect(await screen.findByText('Sessão administrativa necessária.')).toBeInTheDocument()
+  expect(fetcher).not.toHaveBeenCalled()
 })

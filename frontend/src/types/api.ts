@@ -290,6 +290,122 @@ export interface ResumoAnalytics {
   comunidades_em_alta: ComunidadeAnalytics[]
 }
 
+export type StatusPerguntaGenAi = 'sucesso' | 'erro' | 'timeout' | 'cancelada'
+
+export interface ResumoAnalyticsGenAi {
+  periodo_dias: 7 | 30 | 90
+  metricas: {
+    perguntas: number
+    chamadas_modelo: number
+    latencia: { p50_ms: number | null; p95_ms: number | null; base: number }
+    erros: { quantidade: number; taxa: number | null; base: number }
+    sucessos: { quantidade: number; taxa: number | null; base: number }
+    sem_falhas?: { quantidade: number; taxa: number | null; base: number } | null
+    precisao?: { quantidade: number; taxa: number | null; base: number } | null
+    cache: { acertos: number; taxa: number | null; base: number }
+    custo_estimado: {
+      valor: number | null
+      moeda: string | null
+      tentativas_com_custo: number
+      tentativas_total: number
+    }
+  }
+  evolucao: Array<{
+    data: string
+    perguntas: number
+    latencia_p95_ms: number | null
+    custo_estimado: number | null
+    referencia_paga?: number | null
+    chamadas_com_referencia?: number
+    respostas_com_tempo?: number
+    moeda: string | null
+  }>
+  modelos: Array<{
+    provedor: string
+    modelo: string
+    chamadas: number
+    falhas_modelo?: number
+    referencia_paga?: number | null
+    chamadas_com_referencia?: number
+    tokens_entrada: number | null
+    tokens_saida: number | null
+    tentativas_com_tokens_entrada?: number | null
+    tentativas_com_tokens_saida?: number | null
+    custo_estimado: number | null
+    tentativas_com_custo: number
+    tentativas_total: number
+    moeda: string | null
+  }>
+}
+
+export interface PerguntaAnalyticsGenAi {
+  request_id: string
+  iniciada_em: string
+  rota: string
+  status: StatusPerguntaGenAi
+  duracao_ms: number | null
+  cache_hit: boolean
+  chamadas_modelo: number
+  falhas_modelo?: number
+  status_chamadas?: Partial<Record<'sucesso' | 'erro' | 'timeout', number>>
+  modelos?: string[]
+  referencia_paga?: number | null
+  chamadas_com_referencia?: number
+  tokens_entrada?: number | null
+  tokens_saida?: number | null
+  tentativas_com_tokens_entrada?: number | null
+  tentativas_com_tokens_saida?: number | null
+  custo_estimado: number | null
+  moeda: string | null
+  tentativas_com_custo: number
+  tentativas_total: number
+}
+
+export interface PaginaPerguntasAnalyticsGenAi {
+  pagina: number
+  tamanho_pagina: number
+  total: number
+  itens: PerguntaAnalyticsGenAi[]
+}
+
+export interface DetalhePerguntaAnalyticsGenAi {
+  request_id: string
+  iniciada_em: string
+  finalizada_em: string | null
+  rota: string
+  status: StatusPerguntaGenAi
+  duracao_total_ms: number | null
+  cache_hit: boolean
+  origem: string | null
+  filtros: Record<string, unknown>
+  pergunta_referencia?: string | null
+  etapas: Array<{ nome: string; duracao_ms: number | null; status: string }>
+  tentativas: Array<{
+    provedor: string
+    modelo: string
+    duracao_ms: number
+    status: string
+    tokens_entrada: number | null
+    tokens_saida: number | null
+    custo_estimado: number | null
+    moeda: string | null
+    codigo_erro: string | null
+    fallback: boolean
+  }>
+  sql_gerado: string | null
+  sql_executado: string | null
+  linhas_retornadas: number | null
+}
+
+export interface DetalheMinhaRespostaGenAi {
+  request_id: string
+  duracao_ms: number | null
+  origem: string | null
+  filtros: Record<string, unknown>
+  sql_executado: string | null
+  linhas_retornadas: number | null
+}
+
 export interface NoMapaGostos {
   id: string
   titulo: string

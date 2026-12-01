@@ -1,0 +1,59 @@
+.genai-own-details { margin-top: 18px; border-top: 1px solid #ffffff20; padding-top: 12px; }
+.genai-own-details-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: #c1efcd;
+  background: #ffffff06;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+.genai-own-details-trigger:hover { background: #ffffff0e; }
+.genai-own-details-trigger span { font-size: 20px; line-height: 1; }
+.genai-own-details-body { margin-top: 12px; color: #c1d2cd; font-size: 14px; line-height: 1.5; }
+.genai-own-details-body > p, .genai-own-details-body [role='alert'] > p { margin: 0 0 10px; }
+.genai-own-details-body [role='alert'] > p { color: #f0b7b7; }
+.genai-own-details-body [role='alert'] > button {
+  border: 1px solid #8acb9360;
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: #c8f2ce;
+  background: #14271a;
+  font: inherit;
+  cursor: pointer;
+}
+.genai-own-details-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
+.genai-own-details-grid > div { min-width: 0; padding: 12px; border: 1px solid #ffffff20; border-radius: 8px; background: #ffffff04; }
+.genai-own-details-grid dt { color: #b3c9bf; font-size: 13px; font-weight: 600; }
+.genai-own-details-grid dd { margin: 4px 0 0; color: #ebf4ef; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.genai-own-details-grid .genai-own-filter-list { grid-column: 1 / -1; }
+.genai-own-filter-list dd { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.genai-own-filter-list dd span { border-radius: 5px; padding: 4px 8px; color: #d4e7dc; background: #ffffff0a; font-size: 13px; font-weight: 400; }
+.genai-own-sql { overflow: hidden; border: 1px solid #ffffff20; border-radius: 8px; background: #08100e; }
+.genai-own-sql summary { padding: 10px 12px; color: #c1efcd; cursor: pointer; font-size: 14px; font-weight: 700; }
+.genai-own-sql > p { margin: 0; border-top: 1px solid #ffffff15; padding: 9px 12px; color: #b3c9bf; font-size: 13px; }
+.genai-own-sql pre {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  border-top: 1px solid #ffffff15;
+  color: #d4e7dc;
+  background: #070c0a;
+  font: 13px/1.6 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.genai-own-no-sql { margin: 0; color: #b3c9bf; }
+@media (max-width: 520px) {
+  .genai-own-details-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

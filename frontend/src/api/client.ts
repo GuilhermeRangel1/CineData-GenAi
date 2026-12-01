@@ -26,6 +26,10 @@ import type {
   TmdbImportacao,
   TmdbResultado,
   ResumoAnalytics,
+  ResumoAnalyticsGenAi,
+  PaginaPerguntasAnalyticsGenAi,
+  DetalhePerguntaAnalyticsGenAi,
+  DetalheMinhaRespostaGenAi,
   MapaGostos,
   ContextoConversaGenAi,
   ProgressoGenAi,
@@ -188,6 +192,65 @@ export function obterResumoAnalytics(
     signal,
     cache: 'no-store',
   })
+}
+
+export function obterResumoAnalyticsGenAi(
+  periodoDias: 7 | 30 | 90,
+  signal?: AbortSignal,
+): Promise<ResumoAnalyticsGenAi> {
+  return requisitar<ResumoAnalyticsGenAi>(
+    `/admin/analytics/genai/resumo?periodo_dias=${periodoDias}`,
+    { signal, cache: 'no-store' },
+  )
+}
+
+export function obterPerguntasAnalyticsGenAi(
+  parametros: {
+    periodoDias: 7 | 30 | 90
+    pagina: number
+    tamanhoPagina?: number
+    rota?: string
+    provedor?: string
+    modelo?: string
+    status?: string
+    cache?: string
+    status_chamada?: string
+  },
+  signal?: AbortSignal,
+): Promise<PaginaPerguntasAnalyticsGenAi> {
+  const consulta = new URLSearchParams({
+    periodo_dias: String(parametros.periodoDias),
+    pagina: String(parametros.pagina),
+    tamanho_pagina: String(parametros.tamanhoPagina ?? 25),
+  })
+  for (const chave of ['rota', 'provedor', 'modelo', 'status', 'cache', 'status_chamada'] as const) {
+    const valor = parametros[chave]?.trim()
+    if (valor) consulta.set(chave, valor)
+  }
+  return requisitar<PaginaPerguntasAnalyticsGenAi>(
+    `/admin/analytics/genai/perguntas?${consulta.toString()}`,
+    { signal, cache: 'no-store' },
+  )
+}
+
+export function obterDetalhePerguntaAnalyticsGenAi(
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<DetalhePerguntaAnalyticsGenAi> {
+  return requisitar<DetalhePerguntaAnalyticsGenAi>(
+    `/admin/analytics/genai/perguntas/${encodeURIComponent(requestId)}`,
+    { signal, cache: 'no-store' },
+  )
+}
+
+export function obterDetalheMinhaRespostaGenAi(
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<DetalheMinhaRespostaGenAi> {
+  return requisitar<DetalheMinhaRespostaGenAi>(
+    `/minha-conta/genai/perguntas/${encodeURIComponent(requestId)}/detalhes`,
+    { signal, cache: 'no-store' },
+  )
 }
 
 export function obterMapaGostos(

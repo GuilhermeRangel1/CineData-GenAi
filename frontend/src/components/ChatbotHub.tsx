@@ -14,6 +14,7 @@ import type { ContextoConversaGenAi, ConversaResumo, MensagemConversa, RespostaG
 import { ChatbotRobot, type RobotMood } from './ChatbotRobot'
 import { baixarResultadoCsv } from './chatbotExport'
 import { ChatbotResultChart, temGraficoDeResultado } from './ChatbotResultChart'
+import { GenAiResponseDetails } from './GenAiResponseDetails'
 import { colunasVisiveis, formatarCelula, observacaoResultado, rotuloColuna, textoParaExibicao, tituloResultado } from './chatbotPresentation'
 import './ChatbotHub.css'
 
@@ -164,7 +165,7 @@ function SendIcon() {
   )
 }
 
-export function ChatbotHub({ isAdmin = false, isAuthenticated = false }: { isAdmin?: boolean; isAuthenticated?: boolean }) {
+export function ChatbotHub({ isAdmin = false, isAuthenticated = false, onSessionExpired }: { isAdmin?: boolean; isAuthenticated?: boolean; onSessionExpired?: () => void }) {
   const [mensagens, setMensagens] = useState<MensagemAssistente[]>([])
   const ultimaPerguntaRespondida = contextoDaConversa(mensagens).at(-1)?.question
   const [texto, setTexto] = useState('')
@@ -287,7 +288,11 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false }: { isAdm
         }
       }
     } catch (falha) {
-      if (falha instanceof ErroDaApi && falha.codigo === 'ambiguous_question') {
+      if (falha instanceof ErroDaApi && falha.status === 401) {
+        onSessionExpired?.()
+        setErro('Sua sessão expirou. Entre novamente para continuar.')
+        setPerguntaFalhou(conteudo)
+      } else if (falha instanceof ErroDaApi && falha.codigo === 'ambiguous_question') {
         setErro(`Preciso de um detalhe para continuar: ${falha.message}`)
       } else if (falha instanceof ErroDaApi && falha.codigo === 'guardrail_rejected') {
         setErro(falha.message)
@@ -519,7 +524,7 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false }: { isAdm
               {mensagens.map((mensagem, indice) => (
                 <article key={`${indice}-${mensagem.role}`} className={`chatbot-message chatbot-message--${mensagem.role}`} data-chatbot-result={mensagem.resposta ? '' : undefined}>
                   {mensagem.role === 'assistant' && <span className="chatbot-message-avatar"><ChatbotRobot compact mood="happy" incognito={modoTemporario} /></span>}
-                  {mensagem.resposta ? <ResultadoGenAi resposta={mensagem.resposta} /> : <p>{mensagem.role === 'assistant' ? textoParaExibicao(mensagem.conteudo) : mensagem.conteudo}</p>}
+                  {mensagem.resposta ? <ResultadoGenAi resposta={mensagem.resposta} isAuthenticated={isAuthenticated} onSessionExpired={onSessionExpired} /> : <p>{mensagem.role === 'assistant' ? textoParaExibicao(mensagem.conteudo) : mensagem.conteudo}</p>}
                 </article>
               ))}
               {carregando && (
@@ -574,7 +579,7 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false }: { isAdm
   )
 }
 
-function ResultadoGenAi({ resposta }: { resposta: RespostaGenAi }) {
+function ResultadoGenAi({ resposta, isAuthenticated, onSessionExpired }: { resposta: RespostaGenAi; isAuthenticated: boolean; onSessionExpired?: () => void }) {
   const { metadata, rows, insights = [] } = resposta
   const columns = colunasVisiveis(metadata.columns)
   const titulo = tituloResultado(metadata)
@@ -623,6 +628,7 @@ function ResultadoGenAi({ resposta }: { resposta: RespostaGenAi }) {
       {rows.length === 0 && !resposta.answer && <p className="chatbot-result-note">Não encontrei resultados. Tente perguntar de outro jeito.</p>}
       {metadata.truncated && <p className="chatbot-result-note">Exibindo os primeiros {rows.length} resultados.</p>}
       {observacao && <p className="chatbot-result-note">{observacao}</p>}
+      {isAuthenticated && metadata.request_id && <GenAiResponseDetails requestId={metadata.request_id} onSessionExpired={onSessionExpired} />}
     </div>
   )
 }

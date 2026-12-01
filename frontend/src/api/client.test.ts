@@ -3,7 +3,11 @@ import {
   ErroDaApi,
   atualizarFilme,
   listarFilmes,
+  obterDetalheMinhaRespostaGenAi,
+  obterDetalhePerguntaAnalyticsGenAi,
   obterFilme,
+  obterPerguntasAnalyticsGenAi,
+  obterResumoAnalyticsGenAi,
   perguntarGenAi,
 } from './client'
 import { movie } from '../test/movie'
@@ -134,5 +138,33 @@ describe('Streaming do chatbot', () => {
 
     expect(fetcher).toHaveBeenCalledWith(expect.stringMatching(/\/genai\/api\/v1\/questions\/stream$/), expect.any(Object))
     expect(result.metadata.request_id).toBeUndefined()
+  })
+})
+
+describe('Cliente de observabilidade do GenAI', () => {
+  it('usa a API autenticada e serializa filtros e IDs administrativos', async () => {
+    localStorage.setItem('cinedata.session', JSON.stringify({ token: 'admin-token', usuario: { id: 'admin-1' } }))
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ periodo_dias: 7, metricas: {}, evolucao: [], modelos: [] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ pagina: 1, tamanho_pagina: 25, total: 0, itens: [] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ request_id: 'req/one' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ request_id: 'req/one' })))
+    vi.stubGlobal('fetch', fetcher)
+
+    await obterResumoAnalyticsGenAi(7)
+    await obterPerguntasAnalyticsGenAi({ periodoDias: 30, pagina: 2, rota: '/questions/stream', provedor: 'Google', modelo: 'flash', status: 'timeout' })
+    await obterDetalhePerguntaAnalyticsGenAi('req/one')
+    await obterDetalheMinhaRespostaGenAi('req/one')
+
+    const historyUrl = new URL(fetcher.mock.calls[1][0] as string)
+    expect(historyUrl.pathname).toBe('/api/v1/admin/analytics/genai/perguntas')
+    expect(Object.fromEntries(historyUrl.searchParams)).toMatchObject({
+      periodo_dias: '30', pagina: '2', tamanho_pagina: '25', rota: '/questions/stream',
+      provedor: 'Google', modelo: 'flash', status: 'timeout',
+    })
+    expect(fetcher.mock.calls[0][0]).toContain('/admin/analytics/genai/resumo?periodo_dias=7')
+    expect(fetcher.mock.calls[2][0]).toContain('/admin/analytics/genai/perguntas/req%2Fone')
+    expect(fetcher.mock.calls[3][0]).toContain('/minha-conta/genai/perguntas/req%2Fone/detalhes')
+    expect(fetcher.mock.calls.every(([, init]) => (init as RequestInit).headers && ((init as RequestInit).headers as Record<string, string>).Authorization === 'Bearer admin-token')).toBe(true)
   })
 })
