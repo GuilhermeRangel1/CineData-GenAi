@@ -105,6 +105,11 @@ Uma resposta de sucesso contém `answer`, `rows`, `insights` e `metadata`.
 da busca semântica ou de uma combinação dessas fontes. Os metadados podem
 incluir métrica, unidade, período, população e limitações conforme o caso.
 
+Administradores podem acompanhar o uso em **Analytics → Chatbot**. Pessoas
+autenticadas podem abrir os detalhes das próprias respostas no chat. O
+[contrato de observabilidade](../docs/genai/observability-api.md) descreve como
+configurar o token entre serviços, a retenção e as tarifas de cada modelo.
+
 ## Execução local
 
 Na raiz do repositório, obtenha o Gold com `git lfs pull`. Depois, na pasta
