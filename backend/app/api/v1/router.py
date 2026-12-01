@@ -6,6 +6,7 @@ from app.api.v1.communities import communities_router
 from app.api.v1.conversations import conversations_router
 from app.api.v1.external_movies import external_movies_router
 from app.api.v1.friendships import friendships_router
+from app.api.v1.genai import genai_account_router, genai_admin_router
 from app.api.v1.lists import lists_router
 from app.api.v1.movies import movies_router
 from app.api.v1.profiles import profiles_router
@@ -18,6 +19,8 @@ api_router.include_router(communities_router)
 api_router.include_router(conversations_router)
 api_router.include_router(external_movies_router)
 api_router.include_router(friendships_router)
+api_router.include_router(genai_admin_router)
+api_router.include_router(genai_account_router)
 api_router.include_router(movies_router)
 api_router.include_router(lists_router)
 api_router.include_router(profiles_router)

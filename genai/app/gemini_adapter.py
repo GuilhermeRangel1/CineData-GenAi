@@ -13,12 +13,15 @@ from google.genai import types
 from app.agent_models import ModelTurn, ToolCall, ToolDefinition
 from app.complexity_router import QuestionComplexity
 from app.errors import ProviderConfigurationError, ProviderTransientError
+from app.observability import current_trace
 
 logger = logging.getLogger(__name__)
 
 
 class GeminiToolCallingModel:
     """Converte o contrato interno para a API de function calling do Gemini."""
+
+    records_attempts = True
 
     def __init__(
         self,
@@ -78,6 +81,7 @@ class GeminiToolCallingModel:
             *((fallback_model,) if fallback_model and fallback_model != primary_model else ()),
         )
         for index, selected_model in enumerate(models):
+            attempt_started = time.perf_counter()
             try:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -100,7 +104,18 @@ class GeminiToolCallingModel:
                     if self.client is not None
                     else asyncio.run(self._generate(kwargs, attempt_timeout))
                 )
-                result = self._normalize_response(response)
+                result = self._normalize_response(response, selected_model)
+                trace = current_trace()
+                if trace is not None:
+                    trace.record_attempt(
+                        provider="gemini",
+                        model=selected_model,
+                        duration_seconds=time.perf_counter() - attempt_started,
+                        status="sucesso",
+                        input_tokens=result.input_tokens,
+                        output_tokens=result.output_tokens,
+                        fallback=index > 0,
+                    )
                 logger.info(
                     "Gemini respondeu usando a rota %s e o modelo %s",
                     complexity,
@@ -108,6 +123,16 @@ class GeminiToolCallingModel:
                 )
                 return result
             except Exception as exc:
+                trace = current_trace()
+                if trace is not None:
+                    trace.record_attempt(
+                        provider="gemini",
+                        model=selected_model,
+                        duration_seconds=time.perf_counter() - attempt_started,
+                        status="timeout" if isinstance(exc, TimeoutError) else "erro",
+                        error_code=type(exc).__name__,
+                        fallback=index > 0,
+                    )
                 can_fallback = index == 0 and fallback_model and self._is_transient_failure(exc)
                 if not can_fallback:
                     raise
@@ -126,11 +151,24 @@ class GeminiToolCallingModel:
                 return await client.models.generate_content(**kwargs)
 
     @staticmethod
-    def _normalize_response(response: Any) -> ModelTurn:
+    def _normalize_response(response: Any, model: str | None = None) -> ModelTurn:
+        usage = getattr(response, "usage_metadata", None)
+        prompt_tokens = getattr(usage, "prompt_token_count", None)
+        output_tokens = getattr(usage, "candidates_token_count", None)
+        thinking_tokens = getattr(usage, "thoughts_token_count", None)
+        if isinstance(output_tokens, int) and isinstance(thinking_tokens, int):
+            output_tokens += thinking_tokens
+        token_values = {
+            "provider": "gemini",
+            "model": model,
+            "input_tokens": prompt_tokens if isinstance(prompt_tokens, int) else None,
+            "output_tokens": output_tokens if isinstance(output_tokens, int) else None,
+        }
         for candidate in response.candidates or []:
             for part in candidate.content.parts or []:
                 if part.function_call:
                     return ModelTurn(
+                        **token_values,
                         tool_call=ToolCall(
                             name=part.function_call.name,
                             arguments=dict(part.function_call.args or {}),
@@ -139,7 +177,7 @@ class GeminiToolCallingModel:
                     )
 
         if response.text:
-            return ModelTurn(answer=response.text)
+            return ModelTurn(answer=response.text, **token_values)
         raise ProviderTransientError("O provedor não retornou conteúdo utilizável.")
 
     @staticmethod

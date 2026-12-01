@@ -179,3 +179,19 @@ class FonteExternaIndisponivelError(ErroDominio):
     status_code = 503
     codigo = "FONTE_EXTERNA_INDISPONIVEL"
     mensagem = "A fonte externa de filmes não está disponível no momento."
+
+
+class GenAiServiceUnavailableError(ErroDominio):
+    """O serviço interno GenAI não pôde atender uma solicitação de observabilidade."""
+
+    status_code = 503
+    codigo = "GENAI_INDISPONIVEL"
+    mensagem = "Os dados do GenAI não estão disponíveis no momento."
+
+
+class GenAiRequestNotFoundError(ErroDominio):
+    """O registro não existe ou não pertence à conta autenticada."""
+
+    status_code = 404
+    codigo = "RESPOSTA_NAO_ENCONTRADA"
+    mensagem = "Detalhes da resposta não encontrados."

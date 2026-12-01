@@ -70,16 +70,16 @@ async function obterErroDaResposta(resposta: Response): Promise<ErroDaApi> {
   )
 }
 
-async function requisitar<T>(caminho: string, init?: RequestInit): Promise<T> {
-  const token = obterTokenSessao()
-  const resposta = await fetch(`${apiBaseUrl}${caminho}`, {
-    ...init,
 async function tratarErroDaResposta(resposta: Response, token: string | null): Promise<ErroDaApi> {
   const erro = await obterErroDaResposta(resposta)
   if (erro.status === 401 && erro.codigo === 'TOKEN_INVALIDO') invalidarSessaoSeAtual(token)
   return erro
 }
 
+async function requisitar<T>(caminho: string, init?: RequestInit): Promise<T> {
+  const token = obterTokenSessao()
+  const resposta = await fetch(`${apiBaseUrl}${caminho}`, {
+    ...init,
     headers: {
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -236,9 +236,9 @@ export function obterMapaGostosEmCache(
 }
 
 type EventoGenAi =
-  | ({ type: 'progress' } & ProgressoGenAi)
-  | { type: 'result'; data: RespostaGenAi }
-  | { type: 'error'; status?: number; error?: { code?: string; message?: string } }
+  | ({ type: 'progress'; request_id?: string } & ProgressoGenAi)
+  | { type: 'result'; request_id?: string; data: RespostaGenAi }
+  | { type: 'error'; request_id?: string; status?: number; error?: { code?: string; message?: string } }
 
 export async function obterCapacidadesGenAi(): Promise<{ analytics_available: boolean }> {
   const resposta = await fetch(`${genAiApiBaseUrl}/capabilities`, { cache: 'no-store' })
@@ -257,10 +257,19 @@ export async function perguntarGenAi(
   onProgress?: (progress: ProgressoGenAi) => void,
 ): Promise<RespostaGenAi> {
   let resposta: Response
+  const sessao = carregarSessao()
+  const autenticado = Boolean(sessao?.token)
+  const caminho = autenticado
+    ? `${apiBaseUrl}/minha-conta/genai/perguntas/stream`
+    : `${genAiApiBaseUrl}/questions/stream`
   try {
-    resposta = await fetch(`${genAiApiBaseUrl}/questions/stream`, {
+    resposta = await fetch(caminho, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/x-ndjson',
+        ...(sessao?.token ? { Authorization: `Bearer ${sessao.token}` } : {}),
+      },
       body: JSON.stringify({ question: pergunta, context: contexto, conversation_id: conversationId }),
     })
   } catch {
@@ -271,7 +280,7 @@ export async function perguntarGenAi(
     )
   }
 
-  if (!resposta.ok) throw await obterErroDaResposta(resposta)
+  if (!resposta.ok) throw await tratarErroDaResposta(resposta, sessao?.token ?? null)
   if (!resposta.headers.get('content-type')?.includes('application/x-ndjson')) {
     return resposta.json() as Promise<RespostaGenAi>
   }
@@ -315,7 +324,11 @@ export async function perguntarGenAi(
     reader.releaseLock()
   }
   if (!resultado) throw new ErroDaApi('O chatbot encerrou a resposta antes de concluir.', 0, 'stream_error')
-  return resultado
+  const respostaFinal = resultado as RespostaGenAi
+  if (!autenticado && respostaFinal.metadata.request_id) {
+    respostaFinal.metadata = { ...respostaFinal.metadata, request_id: undefined }
+  }
+  return respostaFinal
 }
 
 export function listarConversas(signal?: AbortSignal): Promise<ConversaResumo[]> {

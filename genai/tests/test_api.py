@@ -148,6 +148,7 @@ def test_question_returns_agent_response(client: TestClient) -> None:
             "truncated": False,
             "tool_calls": 1,
             "cached": False,
+            "request_id": response.json()["metadata"]["request_id"],
         },
     }
 
@@ -408,3 +409,81 @@ def test_stream_preserves_guardrail_error(client: TestClient) -> None:
     assert events[-1]["type"] == "error"
     assert events[-1]["status"] == 422
     assert events[-1]["error"]["code"] == "guardrail_rejected"
+
+
+def test_internal_observability_is_disabled_without_secret(
+    client: TestClient, monkeypatch
+) -> None:
+    from app.config import Settings
+
+    monkeypatch.setattr(
+        api_module,
+        "get_settings",
+        lambda: Settings(_env_file=None, internal_token=None),
+    )
+    response = client.get("/api/v1/internal/observability/resumo")
+    assert response.status_code == 503
+
+
+def test_internal_question_binds_owner_only_after_service_auth(
+    client: TestClient, monkeypatch, tmp_path
+) -> None:
+    from app.config import Settings
+    from app.observability import TelemetryStore
+
+    class FakeAgent:
+        def answer(self, question: str, context=()) -> AgentResponse:
+            return AgentResponse(
+                answer="Resposta ligada à conta.",
+                rows=(),
+                truncated=False,
+                tool_calls=0,
+                source="platform",
+            )
+
+    store = TelemetryStore(tmp_path / "internal.sqlite3")
+    monkeypatch.setattr(
+        api_module,
+        "get_settings",
+        lambda: Settings(_env_file=None, internal_token="internal-test-token"),
+    )
+    monkeypatch.setattr(api_module, "get_telemetry_store", lambda: store)
+    app.dependency_overrides[get_agent_service] = lambda: FakeAgent()
+    try:
+        unauthorized = client.post(
+            "/api/v1/internal/questions",
+            json={"question": "Pergunta privada"},
+            headers={"X-CineData-User-ID": "account-1"},
+        )
+        response = client.post(
+            "/api/v1/internal/questions",
+            json={"question": "Pergunta privada"},
+            headers={
+                "X-CineData-Internal-Token": "internal-test-token",
+                "X-CineData-User-ID": "account-1",
+            },
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    request_id = response.json()["metadata"]["request_id"]
+    assert unauthorized.status_code == 401
+    assert response.status_code == 200
+    own_detail = client.get(
+        f"/api/v1/internal/observability/perguntas/{request_id}/detalhes-proprios",
+        headers={
+            "X-CineData-Internal-Token": "internal-test-token",
+            "X-CineData-User-ID": "account-1",
+        },
+    )
+    other_detail = client.get(
+        f"/api/v1/internal/observability/perguntas/{request_id}/detalhes-proprios",
+        headers={
+            "X-CineData-Internal-Token": "internal-test-token",
+            "X-CineData-User-ID": "account-2",
+        },
+    )
+    assert own_detail.status_code == 200
+    assert own_detail.json()["request_id"] == request_id
+    assert "tentativas" not in own_detail.json()
+    assert other_detail.status_code == 404

@@ -20,6 +20,8 @@ export interface MetadadosGenAi {
   truncated: boolean
   tool_calls: number
   cached: boolean
+  /** Request ID returned by the authenticated CineData proxy when available. */
+  request_id?: string
 }
 
 export interface RespostaGenAi {

@@ -7,6 +7,7 @@ from typing import Any
 
 from app.errors import QueryExecutionError, QueryTimeoutError
 from app.gold_database import EXPECTED_TABLES, GoldDatabase
+from app.observability import current_trace
 from app.sql_guard import ValidatedQuery
 
 _DENIED_ACTIONS = {
@@ -57,6 +58,11 @@ class GoldQueryExecutor:
     def execute(self, query: ValidatedQuery) -> QueryResult:
         """Executa uma consulta com autorização SQLite e limites operacionais."""
 
+        trace = current_trace()
+        stage_started = time.perf_counter()
+        stage_status = "sucesso"
+        if trace is not None:
+            trace.record_executed_sql(query.sql)
         with self.database.connect() as connection:
             if query.aggregates_credit_pairs:
                 # This aggregation creates a large GROUP BY work table. Keep its
@@ -72,16 +78,27 @@ class GoldQueryExecutor:
                 values = cursor.fetchmany(self.max_rows + 1)
             except sqlite3.OperationalError as exc:
                 if "interrupted" in str(exc).lower():
+                    stage_status = "timeout"
                     raise QueryTimeoutError("A consulta excedeu o tempo máximo.") from exc
+                stage_status = "erro"
                 raise QueryExecutionError("A consulta não pôde ser executada.") from exc
             except sqlite3.Error as exc:
+                stage_status = "erro"
                 raise QueryExecutionError("A consulta não pôde ser executada.") from exc
             finally:
                 connection.set_progress_handler(None, 0)
+                if trace is not None:
+                    trace.record_stage(
+                        "execucao_gold",
+                        time.perf_counter() - stage_started,
+                        stage_status,
+                    )
 
         columns = tuple(description[0] for description in cursor.description or ())
         truncated = len(values) > self.max_rows
         rows = tuple(dict(zip(columns, row, strict=True)) for row in values[: self.max_rows])
+        if trace is not None:
+            trace.record_executed_sql(query.sql, row_count=len(rows))
         return QueryResult(columns=columns, rows=rows, truncated=truncated)
 
     def _timeout_for(self, query: ValidatedQuery) -> float:
