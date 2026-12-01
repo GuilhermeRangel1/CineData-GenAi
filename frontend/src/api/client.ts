@@ -33,7 +33,7 @@ import type {
   ConversaDetalhe,
   ConversaResumo,
 } from '../types/api'
-import { carregarSessao, obterTokenSessao } from '../auth/session'
+import { carregarSessao, invalidarSessaoSeAtual, obterTokenSessao } from '../auth/session'
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
 const genAiApiBaseUrl = import.meta.env.VITE_GENAI_API_BASE_URL ?? '/genai/api/v1'
@@ -74,6 +74,12 @@ async function requisitar<T>(caminho: string, init?: RequestInit): Promise<T> {
   const token = obterTokenSessao()
   const resposta = await fetch(`${apiBaseUrl}${caminho}`, {
     ...init,
+async function tratarErroDaResposta(resposta: Response, token: string | null): Promise<ErroDaApi> {
+  const erro = await obterErroDaResposta(resposta)
+  if (erro.status === 401 && erro.codigo === 'TOKEN_INVALIDO') invalidarSessaoSeAtual(token)
+  return erro
+}
+
     headers: {
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -82,7 +88,7 @@ async function requisitar<T>(caminho: string, init?: RequestInit): Promise<T> {
   })
 
   if (!resposta.ok) {
-    throw await obterErroDaResposta(resposta)
+    throw await tratarErroDaResposta(resposta, token)
   }
   if (resposta.status === 204) return undefined as T
   return resposta.json() as Promise<T>
@@ -427,8 +433,8 @@ export function obterPerfilPublico(id: string, signal?: AbortSignal): Promise<Pe
   return requisitar<PerfilPublico>(`/perfis/${encodeURIComponent(id)}`, { signal })
 }
 
-export function entrarComoAdministradorDeTeste(): Promise<TokenAcesso> {
-  return requisitar<TokenAcesso>('/auth/sessao-teste', { method: 'POST' })
+export function obterUsuarioDaSessao(signal?: AbortSignal): Promise<UsuarioLeitura> {
+  return requisitar<UsuarioLeitura>('/auth/sessao', { signal, cache: 'no-store' })
 }
 
 export function obterPerfilProprio(signal?: AbortSignal): Promise<PerfilProprio> {

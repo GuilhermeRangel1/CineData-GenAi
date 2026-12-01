@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Hero } from './components/Hero'
 import { Icon } from './components/Icon'
 import { MovieDetail } from './components/MovieDetail'
@@ -14,8 +14,8 @@ import { FriendshipHub } from './components/FriendshipHub'
 import { AnalyticsDashboard } from './components/AnalyticsDashboard'
 import { TasteMap } from './components/TasteMap'
 import { ChatbotHub } from './components/ChatbotHub'
-import { atualizarUsuarioSessao, carregarSessao, encerrarSessao, salvarSessao, type Sessao } from './auth/session'
-import { entrarComoAdministradorDeTeste, obterMapaGostos } from './api/client'
+import { atualizarUsuarioSessao, carregarSessao, encerrarSessao, SESSION_INVALIDATED_EVENT, type Sessao } from './auth/session'
+import { obterMapaGostos, obterUsuarioDaSessao } from './api/client'
 import './App.css'
 
 function App() {
@@ -27,24 +27,32 @@ function App() {
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
-  const [session, setSession] = useState<Sessao | null>(() => carregarSessao())
+  const [session, setSession] = useState<Sessao | null>(null)
   const [authMode, setAuthMode] = useState<'login' | 'cadastro' | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)
   const refresh = () => setRevision((value) => value + 1)
-  useEffect(() => {
-    if (import.meta.env.VITE_DEMO_MODE !== 'true') return
-    const sessaoAtual = carregarSessao()
-    if (sessaoAtual && sessaoAtual.usuario.role !== 'admin') return
-    let ativo = true
-    void entrarComoAdministradorDeTeste()
-      .then((response) => {
-        if (ativo) setSession(salvarSessao(response))
-      })
-      .catch(() => undefined)
-    return () => {
-      ativo = false
-    }
+  const resetSession = useCallback(() => {
+    setSession(null)
+    setProfileOpen(false)
+    setCreating(false)
+    setPage((current) => current === 'analytics' || current === 'taste-map' ? 'home' : current)
   }, [])
+  useEffect(() => {
+    window.addEventListener(SESSION_INVALIDATED_EVENT, resetSession)
+    const token = carregarSessao()?.token
+    const controller = new AbortController()
+    if (token) {
+      void obterUsuarioDaSessao(controller.signal).then((usuario) => {
+        if (!controller.signal.aborted && carregarSessao()?.token === token) {
+          setSession(atualizarUsuarioSessao(usuario))
+        }
+      }).catch(() => undefined)
+    }
+    return () => {
+      controller.abort()
+      window.removeEventListener(SESSION_INVALIDATED_EVENT, resetSession)
+    }
+  }, [resetSession])
   function showHome() {
     setPage('home')
   }
@@ -110,7 +118,7 @@ function App() {
               className="text-button"
               onClick={() => {
                 encerrarSessao()
-                setSession(null)
+                resetSession()
               }}
             >
               Sair

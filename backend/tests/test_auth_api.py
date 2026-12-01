@@ -213,7 +213,7 @@ async def test_login_does_not_reveal_which_credential_is_invalid(
     }
 
 
-async def test_docker_demo_session_starts_with_the_administrator(
+async def test_session_requires_login_even_in_docker(
     user_session_factory: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ENVIRONMENT", "docker")
@@ -239,18 +239,26 @@ async def test_docker_demo_session_starts_with_the_administrator(
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.post("/api/v1/auth/sessao-teste")
+            assert (await client.post("/api/v1/auth/sessao-teste")).status_code == 404
+            assert (await client.get("/api/v1/auth/sessao")).status_code == 401
+            login = await client.post("/api/v1/auth/login", json={
+                "email": "admin-demo@example.com", "senha": "senha-local-segura1",
+            })
+            assert login.status_code == 200
+            response = await client.get("/api/v1/auth/sessao", headers={
+                "Authorization": f"Bearer {login.json()['access_token']}",
+            })
     finally:
         app.dependency_overrides.clear()
         get_settings.cache_clear()
 
     assert response.status_code == 200
-    assert response.json()["usuario"] == {
+    assert response.json() == {
         "id": "admin-demo",
         "email": "admin-demo@example.com",
         "nome": "Administrador de teste",
         "role": "admin",
-        "created_at": response.json()["usuario"]["created_at"],
+        "created_at": response.json()["created_at"],
         "avatar_url": None,
     }
 

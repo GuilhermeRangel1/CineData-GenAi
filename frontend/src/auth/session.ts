@@ -1,6 +1,7 @@
 import type { TokenAcesso, UsuarioLeitura } from '../types/api'
 
 const SESSION_KEY = 'cinedata.session'
+export const SESSION_INVALIDATED_EVENT = 'cinedata:session-invalidated'
 
 export interface Sessao {
   token: string
@@ -26,6 +27,12 @@ export function salvarSessao(resposta: TokenAcesso): Sessao {
 
 export function encerrarSessao(): void {
   window.localStorage.removeItem(SESSION_KEY)
+}
+
+export function invalidarSessaoSeAtual(token: string | null): void {
+  if (!token || obterTokenSessao() !== token) return
+  encerrarSessao()
+  window.dispatchEvent(new Event(SESSION_INVALIDATED_EVENT))
 }
 
 export function atualizarUsuarioSessao(usuario: UsuarioLeitura): Sessao | null {
