@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/prod' }}
 
 env:
   GIT_LFS_SKIP_SMUDGE: "1"
@@ -71,3 +71,59 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+
+  vercel:
+    name: Deploy Vercel
+    needs: [python, frontend]
+    if: github.ref == 'refs/heads/prod' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://cinedata-web.vercel.app
+    env:
+      VERCEL_ORG_ID: team_lZXdR2RYaIZ8rIqSw5MSekyK
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: false
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Instalar Vercel CLI
+        run: npm install --global vercel@68.2.0
+      - name: Preparar diretórios de deploy
+        run: |
+          mkdir -p "$RUNNER_TEMP/cinedata"
+          git archive HEAD backend frontend genai docs/platform-guide.md |
+            tar -x -C "$RUNNER_TEMP/cinedata"
+          cp "$RUNNER_TEMP/cinedata/docs/platform-guide.md" \
+            "$RUNNER_TEMP/cinedata/genai/app/platform-guide.md"
+      - name: Publicar GenAI
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: prj_6WGrvwcJEnZBDulHkTCVj9ZI3erV
+        run: |
+          : "${VERCEL_TOKEN:?Configure VERCEL_TOKEN no GitHub Actions}"
+          vercel deploy --cwd "$RUNNER_TEMP/cinedata/genai" --prod --yes --token "$VERCEL_TOKEN"
+          curl --fail --silent --show-error --retry 4 https://cinedata-genai.vercel.app/health
+      - name: Publicar API
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: prj_ynY3nnhbmpRiYaFz8d8MDVzctmdD
+        run: |
+          vercel deploy --cwd "$RUNNER_TEMP/cinedata/backend" --prod --yes --token "$VERCEL_TOKEN"
+          curl --fail --silent --show-error --retry 4 https://cinedata-api.vercel.app/api/v1/filmes
+      - name: Publicar frontend e verificar rotas
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: prj_gzaMhqbPTOKeQ9n1YsKfQb9Zo0TL
+        run: |
+          vercel deploy --cwd "$RUNNER_TEMP/cinedata/frontend" --prod --yes --token "$VERCEL_TOKEN"
+          url=https://cinedata-web.vercel.app
+          curl --fail --silent --show-error --retry 4 "$url/chatbot" > /dev/null
+          curl --fail --silent --show-error --retry 4 "$url/api/v1/filmes" |
+            jq -e '.itens | length > 0'
+          curl --fail --silent --show-error --retry 4 "$url/genai/api/v1/capabilities" |
+            jq -e '.analytics_available == true'

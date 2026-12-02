@@ -11,3 +11,11 @@ Enquanto uma importação do Turso estiver incompleta, `GENAI_PACKAGED_GOLD_ENAB
 Configure `VITE_API_BASE_URL=/api/v1` no frontend. Use o mesmo `GENAI_INTERNAL_TOKEN` nos dois serviços Python e configure `GENAI_INTERNAL_BASE_URL` no backend com a URL do GenAI seguida de `/api/v1`. Chaves de provedores, TMDB, JWT e credenciais de banco ficam nas variáveis dos serviços.
 
 Na demonstração pública, `GENAI_PUBLIC_QUESTIONS_ENABLED=false` exige login para perguntar. `GENAI_DAILY_QUESTION_LIMIT=25` limita o total diário em UTC. A demonstração usa um modelo OpenRouter com o sufixo `:free`, com os demais provedores fora da ordem de roteamento.
+
+## Deploy pelo GitHub Actions
+
+Após os testes do backend, do GenAI e do frontend passarem, o workflow `CI` publica os três serviços em pushes para `prod` ou na execução manual nessa branch. Depois da publicação, verifica a saúde dos serviços e os caminhos públicos do frontend. Configure `VERCEL_TOKEN` como segredo do ambiente `production` no GitHub Actions, com acesso à equipe Vercel que hospeda o CineData.
+
+## Conta administrativa
+
+Cadastre uma conta pelo site publicado. A promoção para administrador é feita no banco de produção, sobre a conta identificada pelo e-mail cadastrado. O administrador entra pelo mesmo formulário de login e usa a própria senha. O administrador de exemplo do Docker é exclusivo do ambiente local.
