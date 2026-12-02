@@ -1,10 +1,15 @@
 """Acesso controlado e somente leitura à base Gold SQLite."""
 
+import gzip
+import os
+import shutil
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import NamedTemporaryFile, gettempdir
+from threading import Lock
 from typing import Any
 
 import httpx
@@ -25,6 +30,27 @@ EXPECTED_TABLES = frozenset(
         "bridge_movie_company",
     }
 )
+_unpack_lock = Lock()
+
+
+def unpack_packaged_gold() -> Path:
+    archive = Path(__file__).with_name("cinedata-gold.db.gz")
+    target = Path(gettempdir()) / "cinedata-gold-packaged.db"
+    with _unpack_lock:
+        if target.is_file():
+            return target
+        if not archive.is_file():
+            raise GoldUnavailableError("A cópia empacotada da base Gold não está disponível.")
+        with NamedTemporaryFile(dir=target.parent, delete=False) as temporary:
+            path = Path(temporary.name)
+            try:
+                with gzip.open(archive, "rb") as source:
+                    shutil.copyfileobj(source, temporary)
+                temporary.close()
+                os.replace(path, target)
+            finally:
+                path.unlink(missing_ok=True)
+    return target
 
 
 @dataclass(frozen=True)

@@ -24,7 +24,7 @@ from app.errors import (
     QueryTimeoutError,
 )
 from app.evaluation_cases import find_evaluation_case
-from app.gold_database import GoldDatabase, TursoGoldDatabase
+from app.gold_database import GoldDatabase, TursoGoldDatabase, unpack_packaged_gold
 from app.insight_service import InsightService
 from app.observability import QuestionTrace, get_telemetry_store
 from app.provider_router import ProviderRouter, build_provider_router, configured_providers
@@ -183,8 +183,15 @@ def get_agent_service() -> AgentService:
     settings = get_settings()
     available = configured_providers(settings)
     model = build_provider_router(settings) if available else _UnconfiguredModel()
-    database = GoldDatabase(settings.gold_database_path, settings.gold_timeout_seconds)
-    if settings.gold_remote_url and settings.gold_remote_token:
+    database_path = (
+        unpack_packaged_gold() if settings.packaged_gold_enabled else settings.gold_database_path
+    )
+    database = GoldDatabase(database_path, settings.gold_timeout_seconds)
+    if (
+        not settings.packaged_gold_enabled
+        and settings.gold_remote_url
+        and settings.gold_remote_token
+    ):
         database = TursoGoldDatabase(
             settings.gold_remote_url,
             settings.gold_remote_token.get_secret_value(),

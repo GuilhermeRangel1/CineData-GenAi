@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     gold_remote_url: str | None = None
     gold_remote_token: SecretStr | None = None
     gold_remote_revision: str = "cinedata-catalog-v1"
+    packaged_gold_enabled: bool = False
     gold_timeout_seconds: float = 5.0
     gold_complex_timeout_seconds: float = 15.0
     gold_pair_query_timeout_seconds: float = 45.0

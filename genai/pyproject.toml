@@ -31,6 +31,9 @@ packages = ["app"]
 [tool.vercel]
 entrypoint = "app.main:app"
 
+[tool.vercel.scripts]
+build = "python build_gold_snapshot.py"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
