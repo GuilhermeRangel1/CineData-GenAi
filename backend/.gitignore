@@ -12,3 +12,5 @@ htmlcov/
 *.db-wal
 *.db-journal
 *.sqlite3
+.vercel
+.env.local

@@ -72,6 +72,13 @@ def upgrade() -> None:
     if result.rowcount:
         logger.info("Normalized %s inconsistent movie performance rows.", result.rowcount)
 
+    if connection.dialect.name == "postgresql":
+        conditions = INVALID_PERFORMANCE_TRIGGER.replace("NEW.", "")
+        op.create_check_constraint(
+            "valid_movie_performance", "fact_movies_performance", f"NOT ({conditions})"
+        )
+        return
+
     for event in ("INSERT", "UPDATE"):
         suffix = event.lower()
         op.execute(
@@ -88,5 +95,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_bind().dialect.name == "postgresql":
+        op.drop_constraint("valid_movie_performance", "fact_movies_performance", type_="check")
+        return
     op.execute("DROP TRIGGER IF EXISTS fact_movies_performance_validate_update")
     op.execute("DROP TRIGGER IF EXISTS fact_movies_performance_validate_insert")

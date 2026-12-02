@@ -19,7 +19,7 @@ import { obterMapaGostos, obterUsuarioDaSessao } from './api/client'
 import './App.css'
 
 function App() {
-  const [page, setPage] = useState<'home' | 'lists' | 'friends' | 'communities' | 'analytics' | 'taste-map' | 'chatbot'>('home')
+  const [page, setPage] = useState<'home' | 'lists' | 'friends' | 'communities' | 'analytics' | 'analytics-demo' | 'taste-map' | 'chatbot'>('home')
   const [chatbotVisitado, setChatbotVisitado] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [genre, setGenre] = useState('')
@@ -74,7 +74,7 @@ function App() {
   }
   return (
     <div className="app-shell">
-      <a className="skip-link" href={page === 'home' ? '#catalogo' : page === 'lists' ? '#minhas-listas' : page === 'friends' ? '#amigos' : page === 'analytics' ? '#analytics' : page === 'taste-map' ? '#mapa-de-gostos' : page === 'chatbot' ? '#chatbot' : '#comunidades'}>
+      <a className="skip-link" href={page === 'home' ? '#catalogo' : page === 'lists' ? '#minhas-listas' : page === 'friends' ? '#amigos' : page === 'analytics' || page === 'analytics-demo' ? '#analytics' : page === 'taste-map' ? '#mapa-de-gostos' : page === 'chatbot' ? '#chatbot' : '#comunidades'}>
         Pular para o conteúdo
       </a>
       <header className={`topbar ${page !== 'home' ? 'topbar--solid' : ''} ${page === 'chatbot' ? 'topbar--chatbot' : ''}`}>
@@ -186,8 +186,8 @@ function App() {
           onLoginRequested={() => setAuthMode('login')}
           onOpenMovie={setSelected}
         />
-      ) : page === 'chatbot' ? null : page === 'analytics' ? (
-        <AnalyticsDashboard onOpenMovie={setSelected} isAdmin={session?.usuario.role === 'admin'} />
+      ) : page === 'chatbot' ? null : page === 'analytics' || page === 'analytics-demo' ? (
+        <AnalyticsDashboard key={page} onOpenMovie={setSelected} isAdmin={session?.usuario.role === 'admin'} demo={page === 'analytics-demo'} />
       ) : page === 'taste-map' ? (
         <TasteMap onOpenMovie={setSelected} revision={revision} />
       ) : (
@@ -277,6 +277,11 @@ function App() {
           <AuthForm
             mode={authMode}
             onBusyChange={setBusy}
+            onExploreAdmin={() => {
+              setAuthMode(null)
+              setPage('analytics-demo')
+              window.scrollTo(0, 0)
+            }}
             onAuthenticated={(newSession) => {
               setSession(newSession)
               setAuthMode(null)

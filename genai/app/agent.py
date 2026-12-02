@@ -322,7 +322,9 @@ def _question_sources(question: str) -> tuple[bool, bool]:
 def _platform_guide_path() -> Path:
     """Locates the versioned guide in a source checkout or the GenAI image."""
 
-    return Path(__file__).resolve().parents[2] / "docs" / "platform-guide.md"
+    module = Path(__file__).resolve()
+    packaged = module.with_name("platform-guide.md")
+    return packaged if packaged.is_file() else module.parents[2] / "docs" / "platform-guide.md"
 
 
 def _guide_section(guide: str, heading: str) -> str:

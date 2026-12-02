@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     max_question_length: int = 1000
     gold_database_path: Path = Path("../data/cinerocket.db")
+    gold_remote_url: str | None = None
+    gold_remote_token: SecretStr | None = None
+    gold_remote_revision: str = "cinedata-catalog-v1"
+    packaged_gold_enabled: bool = False
     gold_timeout_seconds: float = 5.0
     gold_complex_timeout_seconds: float = 15.0
     gold_pair_query_timeout_seconds: float = 45.0
@@ -37,8 +41,14 @@ class Settings(BaseSettings):
     canonical_response_cache_ttl_seconds: float = 3600.0
     response_cache_rules_version: str = "2"
     observability_db_path: Path = Path("data/observability.sqlite3")
+    observability_postgres_url: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("GENAI_OBSERVABILITY_POSTGRES_URL", "DATABASE_URL"),
+    )
     observability_retention_days: int = Field(default=90, ge=1, le=3650)
     internal_token: SecretStr | None = None
+    public_questions_enabled: bool = True
+    daily_question_limit: int | None = Field(default=None, ge=1)
     model_pricing_json: str = "{}"
 
     model_config = SettingsConfigDict(

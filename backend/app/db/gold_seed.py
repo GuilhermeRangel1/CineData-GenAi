@@ -1,4 +1,4 @@
-"""Sincroniza o banco Gold fornecido para o SQLite operacional do CineData."""
+"""Importa o catálogo Gold para o banco operacional do CineData."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from psycopg import Connection, sql
 from sqlalchemy import Engine, bindparam, create_engine, event, inspect, select, text, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
@@ -678,7 +679,10 @@ def _parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespa
         description="Sincroniza o banco Gold CineData no banco operacional da aplicação."
     )
     parser.add_argument(
-        "--database-url", required=True, help="URL do banco operacional migrado."
+        "--database-url",
+        default=os.environ.get("DATABASE_URL"),
+        required=not os.environ.get("DATABASE_URL"),
+        help="URL do banco operacional migrado (ou variável DATABASE_URL).",
     )
     parser.add_argument(
         "--gold-database",
@@ -698,15 +702,46 @@ def _parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespa
     return parser.parse_args(arguments)
 
 
+def initialize_postgres_catalog(database_url: str, gold_database: Path) -> dict[str, int]:
+    """Importa o catálogo inicial em um banco Postgres já migrado."""
+    gold_database = gold_database.expanduser().resolve()
+    with closing(_readonly_sqlite(gold_database)) as source, Connection.connect(
+        database_url.replace("postgresql+psycopg://", "postgresql://", 1)
+    ) as target:
+        _validate_source(source)
+        with target.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(625267911)")
+            cursor.execute("SELECT 1 FROM dim_movies LIMIT 1")
+            if cursor.fetchone():
+                raise GoldDatabaseError("O catálogo Postgres já contém filmes.")
+            summary = {}
+            for name, columns in GOLD_TABLE_COLUMNS.items():
+                statement = sql.SQL("COPY {} ({}) FROM STDIN").format(
+                    sql.Identifier(name), sql.SQL(", ").join(map(sql.Identifier, columns))
+                )
+                batches = _batches(source.execute(SOURCE_QUERIES[name]), name, DEFAULT_BATCH_SIZE)
+                count = 0
+                with cursor.copy(statement) as copy:
+                    for batch in batches:
+                        for row in batch:
+                            copy.write_row(tuple(row[column] for column in columns))
+                        count += len(batch)
+                summary[name] = count
+            return summary
+
+
 def main(arguments: Sequence[str] | None = None) -> int:
     args = _parse_arguments(arguments)
     try:
-        summary = seed_from_gold_database(
-            args.database_url,
-            args.gold_database,
-            batch_size=args.batch_size,
-            force=args.force,
-        )
+        if args.database_url.split(":", 1)[0] in {"postgres", "postgresql", "postgresql+psycopg"}:
+            summary = initialize_postgres_catalog(args.database_url, args.gold_database)
+        else:
+            summary = seed_from_gold_database(
+                args.database_url,
+                args.gold_database,
+                batch_size=args.batch_size,
+                force=args.force,
+            )
     except ValueError as error:
         print(f"Sincronização não realizada: {error}", file=sys.stderr)
         return 1
