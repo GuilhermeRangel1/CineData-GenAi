@@ -167,7 +167,10 @@ describe('Detalhes de um filme real', () => {
       vi.fn(() => Promise.resolve(new Response(JSON.stringify({ ...movie, url_trailer: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' })))),
     )
     render(<MovieDetail id="1" onClose={vi.fn()} />)
-    expect(await screen.findByTitle('Trailer de A Chegada')).toHaveAttribute('src', expect.stringContaining('youtube-nocookie.com'))
+    const trailer = await screen.findByTitle('Trailer de A Chegada')
+    const embed = new URL(trailer.getAttribute('src')!)
+    expect(embed.hostname).toBe('www.youtube-nocookie.com')
+    expect(embed.searchParams.get('controls')).toBe('1')
     expect(screen.getByRole('heading', { name: 'Trailer oficial' })).toBeInTheDocument()
   })
 })

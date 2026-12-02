@@ -74,7 +74,7 @@ export function youtubeEmbedUrl(url: string): string | null {
     else if (parsed.pathname.startsWith('/embed/')) id = parsed.pathname.split('/')[2] ?? ''
     else id = parsed.searchParams.get('v') ?? ''
     if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return null
-    return `https://www.youtube-nocookie.com/embed/${id}?rel=0`
+    return `https://www.youtube-nocookie.com/embed/${id}?rel=0&controls=1&playsinline=1`
   } catch {
     return null
   }

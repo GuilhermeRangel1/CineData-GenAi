@@ -401,9 +401,9 @@ export function listarConversas(signal?: AbortSignal): Promise<ConversaResumo[]>
   return requisitar<ConversaResumo[]>('/minha-conta/conversas', { signal, cache: 'no-store' })
 }
 
-export function criarConversa(titulo: string): Promise<ConversaDetalhe> {
+export function criarConversa(titulo: string, operacaoId?: string): Promise<ConversaDetalhe> {
   return requisitar<ConversaDetalhe>('/minha-conta/conversas', {
-    method: 'POST', body: JSON.stringify({ titulo }),
+    method: 'POST', body: JSON.stringify({ titulo, operacao_id: operacaoId }),
   })
 }
 
@@ -424,9 +424,10 @@ export function removerConversa(id: string): Promise<void> {
 export function anexarMensagensConversa(
   id: string,
   mensagens: Array<{ role: 'user' | 'assistant'; content: string; response_data?: RespostaGenAi }>,
+  operacaoId?: string,
 ): Promise<ConversaDetalhe> {
   return requisitar<ConversaDetalhe>(`/minha-conta/conversas/${encodeURIComponent(id)}/mensagens`, {
-    method: 'POST', body: JSON.stringify({ mensagens }),
+    method: 'POST', body: JSON.stringify({ mensagens, operacao_id: operacaoId }),
   })
 }
 
