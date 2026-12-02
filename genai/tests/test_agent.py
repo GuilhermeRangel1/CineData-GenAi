@@ -402,7 +402,11 @@ LIMIT 10
     trace.finish("sucesso")
     detail = store.get_detail(trace.request_id)
     assert detail is not None
-    checks = [stage["status"] for stage in detail["etapas"] if stage["nome"] == "validacao_referencia"]
+    checks = [
+        stage["status"]
+        for stage in detail["etapas"]
+        if stage["nome"] == "validacao_referencia"
+    ]
     assert checks == [status]
 
     assert [row["titulo"] for row in response.rows] == ["Maior", "Menor"]

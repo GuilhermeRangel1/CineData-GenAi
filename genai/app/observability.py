@@ -620,7 +620,11 @@ class TelemetryStore:
 
     @staticmethod
     def _reference_detail(stages: list[sqlite3.Row]) -> str:
-        checks = [stage["status"] for stage in stages if stage["name"] in {"validacao_referencia", "validacao_referencia_retroativa"}]
+        checks = [
+            stage["status"]
+            for stage in stages
+            if stage["name"] in {"validacao_referencia", "validacao_referencia_retroativa"}
+        ]
         if not checks:
             return "sem_avaliacao"
         return "concordante" if checks[-1] == "sucesso" else "divergente"
