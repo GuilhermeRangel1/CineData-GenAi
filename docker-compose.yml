@@ -44,6 +44,8 @@ services:
       LOG_LEVEL: INFO
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-cinedata-demo-local-only-change-before-deploy}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      GENAI_INTERNAL_BASE_URL: http://genai:8000/api/v1
+      GENAI_INTERNAL_TOKEN: ${GENAI_INTERNAL_TOKEN:-}
       INITIAL_ADMIN_EMAIL: admin@admin.com
       INITIAL_ADMIN_NAME: admin
       INITIAL_ADMIN_PASSWORD: admin123
@@ -95,8 +97,11 @@ services:
       GENAI_GOLD_COMPLEX_TIMEOUT_SECONDS: 15
       GENAI_GOLD_PAIR_QUERY_TIMEOUT_SECONDS: 45
       GENAI_CORS_ORIGINS: http://localhost:8080,http://localhost:5173
+      GENAI_INTERNAL_TOKEN: ${GENAI_INTERNAL_TOKEN:-}
+      GENAI_OBSERVABILITY_DB_PATH: /telemetry/observability.sqlite3
     volumes:
       - genai-gold:/gold-cache
+      - genai-observability:/telemetry
       - type: bind
         source: ./data/cinerocket.db
         target: /workspace/cinerocket.db
@@ -135,7 +140,6 @@ services:
       args:
         VITE_API_BASE_URL: http://localhost:8000/api/v1
         VITE_GENAI_API_BASE_URL: /genai/api/v1
-        VITE_DEMO_MODE: "true"
     depends_on:
       backend:
         condition: service_healthy
@@ -153,3 +157,4 @@ volumes:
   cinedata-db:
     name: cinedata-analytics-fullstack_cinedata-db
   genai-gold:
+  genai-observability:

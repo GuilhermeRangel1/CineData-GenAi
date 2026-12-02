@@ -26,6 +26,10 @@ import type {
   TmdbImportacao,
   TmdbResultado,
   ResumoAnalytics,
+  ResumoAnalyticsGenAi,
+  PaginaPerguntasAnalyticsGenAi,
+  DetalhePerguntaAnalyticsGenAi,
+  DetalheMinhaRespostaGenAi,
   MapaGostos,
   ContextoConversaGenAi,
   ProgressoGenAi,
@@ -33,7 +37,7 @@ import type {
   ConversaDetalhe,
   ConversaResumo,
 } from '../types/api'
-import { carregarSessao, obterTokenSessao } from '../auth/session'
+import { carregarSessao, invalidarSessaoSeAtual, obterTokenSessao } from '../auth/session'
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
 const genAiApiBaseUrl = import.meta.env.VITE_GENAI_API_BASE_URL ?? '/genai/api/v1'
@@ -70,6 +74,12 @@ async function obterErroDaResposta(resposta: Response): Promise<ErroDaApi> {
   )
 }
 
+async function tratarErroDaResposta(resposta: Response, token: string | null): Promise<ErroDaApi> {
+  const erro = await obterErroDaResposta(resposta)
+  if (erro.status === 401 && erro.codigo === 'TOKEN_INVALIDO') invalidarSessaoSeAtual(token)
+  return erro
+}
+
 async function requisitar<T>(caminho: string, init?: RequestInit): Promise<T> {
   const token = obterTokenSessao()
   const resposta = await fetch(`${apiBaseUrl}${caminho}`, {
@@ -82,7 +92,7 @@ async function requisitar<T>(caminho: string, init?: RequestInit): Promise<T> {
   })
 
   if (!resposta.ok) {
-    throw await obterErroDaResposta(resposta)
+    throw await tratarErroDaResposta(resposta, token)
   }
   if (resposta.status === 204) return undefined as T
   return resposta.json() as Promise<T>
@@ -184,6 +194,68 @@ export function obterResumoAnalytics(
   })
 }
 
+export function obterResumoAnalyticsGenAi(
+  periodoDias: 7 | 30 | 90,
+  signal?: AbortSignal,
+): Promise<ResumoAnalyticsGenAi> {
+  return requisitar<ResumoAnalyticsGenAi>(
+    `/admin/analytics/genai/resumo?periodo_dias=${periodoDias}`,
+    { signal, cache: 'no-store' },
+  )
+}
+
+export function obterPerguntasAnalyticsGenAi(
+  parametros: {
+    periodoDias: 7 | 30 | 90
+    pagina: number
+    tamanhoPagina?: number
+    rota?: string
+    provedor?: string
+    modelo?: string
+    status?: string
+    cache?: string
+    status_chamada?: string
+    resultado?: string
+    avaliacao?: string
+    request_id?: string
+  },
+  signal?: AbortSignal,
+): Promise<PaginaPerguntasAnalyticsGenAi> {
+  const consulta = new URLSearchParams({
+    periodo_dias: String(parametros.periodoDias),
+    pagina: String(parametros.pagina),
+    tamanho_pagina: String(parametros.tamanhoPagina ?? 25),
+  })
+  for (const chave of ['rota', 'provedor', 'modelo', 'status', 'cache', 'status_chamada', 'resultado', 'avaliacao', 'request_id'] as const) {
+    const valor = parametros[chave]?.trim()
+    if (valor) consulta.set(chave, valor)
+  }
+  return requisitar<PaginaPerguntasAnalyticsGenAi>(
+    `/admin/analytics/genai/perguntas?${consulta.toString()}`,
+    { signal, cache: 'no-store' },
+  )
+}
+
+export function obterDetalhePerguntaAnalyticsGenAi(
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<DetalhePerguntaAnalyticsGenAi> {
+  return requisitar<DetalhePerguntaAnalyticsGenAi>(
+    `/admin/analytics/genai/perguntas/${encodeURIComponent(requestId)}`,
+    { signal, cache: 'no-store' },
+  )
+}
+
+export function obterDetalheMinhaRespostaGenAi(
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<DetalheMinhaRespostaGenAi> {
+  return requisitar<DetalheMinhaRespostaGenAi>(
+    `/minha-conta/genai/perguntas/${encodeURIComponent(requestId)}/detalhes`,
+    { signal, cache: 'no-store' },
+  )
+}
+
 export function obterMapaGostos(
   parametros: { limiteNos: number; vizinhosPorFilme: number; busca?: string; excluir?: string[] },
   signal?: AbortSignal,
@@ -230,9 +302,9 @@ export function obterMapaGostosEmCache(
 }
 
 type EventoGenAi =
-  | ({ type: 'progress' } & ProgressoGenAi)
-  | { type: 'result'; data: RespostaGenAi }
-  | { type: 'error'; status?: number; error?: { code?: string; message?: string } }
+  | ({ type: 'progress'; request_id?: string } & ProgressoGenAi)
+  | { type: 'result'; request_id?: string; data: RespostaGenAi }
+  | { type: 'error'; request_id?: string; status?: number; error?: { code?: string; message?: string } }
 
 export async function obterCapacidadesGenAi(): Promise<{ analytics_available: boolean }> {
   const resposta = await fetch(`${genAiApiBaseUrl}/capabilities`, { cache: 'no-store' })
@@ -251,10 +323,19 @@ export async function perguntarGenAi(
   onProgress?: (progress: ProgressoGenAi) => void,
 ): Promise<RespostaGenAi> {
   let resposta: Response
+  const sessao = carregarSessao()
+  const autenticado = Boolean(sessao?.token)
+  const caminho = autenticado
+    ? `${apiBaseUrl}/minha-conta/genai/perguntas/stream`
+    : `${genAiApiBaseUrl}/questions/stream`
   try {
-    resposta = await fetch(`${genAiApiBaseUrl}/questions/stream`, {
+    resposta = await fetch(caminho, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/x-ndjson',
+        ...(sessao?.token ? { Authorization: `Bearer ${sessao.token}` } : {}),
+      },
       body: JSON.stringify({ question: pergunta, context: contexto, conversation_id: conversationId }),
     })
   } catch {
@@ -265,7 +346,7 @@ export async function perguntarGenAi(
     )
   }
 
-  if (!resposta.ok) throw await obterErroDaResposta(resposta)
+  if (!resposta.ok) throw await tratarErroDaResposta(resposta, sessao?.token ?? null)
   if (!resposta.headers.get('content-type')?.includes('application/x-ndjson')) {
     return resposta.json() as Promise<RespostaGenAi>
   }
@@ -309,7 +390,11 @@ export async function perguntarGenAi(
     reader.releaseLock()
   }
   if (!resultado) throw new ErroDaApi('O chatbot encerrou a resposta antes de concluir.', 0, 'stream_error')
-  return resultado
+  const respostaFinal = resultado as RespostaGenAi
+  if (!autenticado && respostaFinal.metadata.request_id) {
+    respostaFinal.metadata = { ...respostaFinal.metadata, request_id: undefined }
+  }
+  return respostaFinal
 }
 
 export function listarConversas(signal?: AbortSignal): Promise<ConversaResumo[]> {
@@ -427,8 +512,8 @@ export function obterPerfilPublico(id: string, signal?: AbortSignal): Promise<Pe
   return requisitar<PerfilPublico>(`/perfis/${encodeURIComponent(id)}`, { signal })
 }
 
-export function entrarComoAdministradorDeTeste(): Promise<TokenAcesso> {
-  return requisitar<TokenAcesso>('/auth/sessao-teste', { method: 'POST' })
+export function obterUsuarioDaSessao(signal?: AbortSignal): Promise<UsuarioLeitura> {
+  return requisitar<UsuarioLeitura>('/auth/sessao', { signal, cache: 'no-store' })
 }
 
 export function obterPerfilProprio(signal?: AbortSignal): Promise<PerfilProprio> {

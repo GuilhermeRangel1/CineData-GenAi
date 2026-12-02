@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     response_cache_ttl_seconds: float = 300.0
     canonical_response_cache_ttl_seconds: float = 3600.0
     response_cache_rules_version: str = "2"
+    observability_db_path: Path = Path("data/observability.sqlite3")
+    observability_retention_days: int = Field(default=90, ge=1, le=3650)
+    internal_token: SecretStr | None = None
+    model_pricing_json: str = "{}"
 
     model_config = SettingsConfigDict(
         env_file=".env",
