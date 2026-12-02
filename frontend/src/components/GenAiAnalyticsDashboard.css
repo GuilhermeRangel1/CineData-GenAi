@@ -3,7 +3,7 @@
 .analytics-tabs button[aria-pressed='true'] { border-color: #b8ecac66; color: #102016; background: #b8ecac; font-weight: 800; }
 .genai-analytics { display: grid; gap: 18px; padding-bottom: 20px; }
 .genai-metrics-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
-.genai-metric { display: flex; min-width: 0; min-height: 146px; flex-direction: column; justify-content: space-between; padding: 20px; border: 1px solid #b7e5c518; border-radius: 12px; background: linear-gradient(145deg, #121d16, #0e1711); }
+.genai-metric { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 8px; min-width: 0; min-height: 146px; padding: 20px; border: 1px solid #b7e5c518; border-radius: 12px; background: linear-gradient(145deg, #121d16, #0e1711); }
 .genai-metric--cool { border-color: #75cbd52a; background: linear-gradient(145deg, #102022, #101719); }
 .genai-metric--gold { border-color: #f2cd7b2b; background: linear-gradient(145deg, #1d1a13, #121519); }
 .genai-metric > span { color: #bdd2c1; font-size: 11px; font-weight: 700; }
@@ -45,27 +45,21 @@
 .genai-daily-chart circle { fill: #d9ffe0; stroke: #5bc676; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .genai-daily-chart .genai-chart-point-hit { fill: transparent; stroke: transparent; }
 .genai-daily-chart .genai-chart-point-hit:focus-visible { stroke: #b8ecac; outline: none; }
-.genai-chart-tooltip {
-  position: absolute;
-  z-index: 2;
-  box-sizing: border-box;
-  width: 134px;
-  padding: 6px 9px;
-  border: 1px solid #b7e5c54d;
-  border-radius: 7px;
-  background: #18251c;
-  box-shadow: 0 6px 16px #0007;
-  color: #e3efe4;
-  font-size: 12px;
-  pointer-events: none;
-}
-.genai-chart-tooltip span, .genai-chart-tooltip strong { display: block; }
+.genai-chart-detail { min-height: 42px; padding: 10px 0 0; color: #aebcaf; font-size: 13px; }
+.genai-chart-detail--breakdown { min-height: 76px; }
+.genai-chart-tooltip { display: grid; gap: 5px; padding: 6px 10px; border-inline-start: 2px solid #8bd99a; }
+.genai-chart-tooltip p { display: inline; margin: 0 0 0 10px; }
+.genai-chart-tooltip ul { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; }
+.genai-chart-tooltip strong { color: #e3efe4; font-variant-numeric: tabular-nums; }
 .analytics-chart-dates { display: flex; justify-content: space-between; color: #849b88; font-size: 10px; }
-.genai-chart-values { margin-top: 12px; border-top: 1px solid #ffffff12; padding-top: 10px; color: #aebcaf; font-size: 10px; }
+.genai-chart-values { margin-top: 12px; border-top: 1px solid #ffffff12; padding-top: 10px; color: #aebcaf; font-size: 13px; }
 .genai-chart-values summary { width: fit-content; color: #bde9c2; cursor: pointer; font-weight: 700; }
-.genai-chart-values > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 5px; max-height: 185px; overflow: auto; margin-top: 10px; padding-right: 5px; }
-.genai-chart-values > div > span { display: flex; justify-content: space-between; gap: 6px; padding: 6px 7px; border: 1px solid #ffffff0b; border-radius: 5px; background: #ffffff03; color: #91a393; }
-.genai-chart-values b { color: #e4f2e5; font-weight: 700; }
+.genai-daily-values-scroll { margin-top: 10px; }
+.genai-daily-values-scroll:focus-visible { outline: 2px solid #bde9c2; outline-offset: -2px; }
+.genai-daily-values td { font-variant-numeric: tabular-nums; }
+.genai-daily-values :is(th, td):not(:first-child) { text-align: end; }
+.genai-daily-values tbody th { color: #c5d9c8; font-weight: 500; }
+.genai-chart-values .genai-pagination > div { flex-wrap: wrap; }
 .analytics-panel.genai-models-panel, .analytics-panel.genai-history-panel { margin: 0; }
 .genai-table-scroll { width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
 .genai-table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -81,12 +75,28 @@
 .genai-models-panel .genai-table :is(th, td):last-child { padding-inline-end: 0; }
 .genai-wrap-value { min-width: 0; overflow-wrap: anywhere; }
 .genai-history-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 17px; }
+.genai-history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.genai-history-actions > span { color: #8fa893; font-size: 11px; }
+.genai-history-actions .button { min-height: 34px; padding: 6px 10px; font-size: 12px; }
 .genai-history-heading .eyebrow { margin: 0 0 6px; color: #98d3a3; font-size: 9px; }
 .genai-history-heading h2 { margin: 0; font-size: 25px; letter-spacing: -.035em; }
 .genai-history-heading > span { color: #8fa893; font-size: 11px; }
 .genai-filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.genai-filter-fieldset { min-width: 0; margin: 0; border: 0; padding: 0; }
+.genai-filter-fieldset:disabled { opacity: .62; }
+.genai-filter-fieldset:disabled select { cursor: not-allowed; }
+.genai-request-search { display: grid; gap: 6px; margin: 2px 0 12px; }
+.genai-request-search > label { color: #bed4c2; font-size: 13px; font-weight: 750; }
+.genai-request-search > div { display: flex; max-width: 680px; gap: 8px; }
+.genai-request-search input { flex: 1; min-width: 0; min-height: 42px; border: 1px solid #b7e5c539; border-radius: 8px; padding: 8px 11px; color: #e3efe4; background: #131f16; font: inherit; }
+.genai-request-search input:focus-visible { outline: 2px solid #b8ecac; outline-offset: 2px; }
+.genai-request-search small { color: #91a896; font-size: 12px; }
+.genai-lookup-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; border: 1px solid #b8ecac38; border-radius: 8px; padding: 9px 11px; color: #dcefe0; background: #19322266; font-size: 13px; }
+.genai-lookup-banner .button { min-height: 34px; padding: 5px 9px; font-size: 12px; }
 .genai-filters select:disabled { opacity: .55; cursor: default; }
 .genai-attempt-failure { display: block; margin-top: 4px; color: #e4c680 !important; font-size: 12px; }
+.genai-link-button { border: 0; padding: 0; background: none; font: inherit; text-align: start; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.genai-link-button:focus-visible { outline: 2px solid #b8ecac; outline-offset: 3px; }
 .genai-filters label { display: grid; gap: 5px; color: #9eb1a1; font-size: 13px; font-weight: 700; }
 .genai-filters select {
   width: 100%;
@@ -145,6 +155,10 @@
 .genai-status--erro { color: #ffa2a2; background: #3b2023; }
 .genai-status--timeout { color: #b2d8fa; background: #1a3045; }
 .genai-status--cancelada { color: #d2d9e3; background: #2b313a; }
+.genai-status--pending { color: #f0d591; background: #3a2f18; }
+.genai-status--em_andamento { color: #f0d591; background: #3a2f18; }
+.genai-result-label { color: #d6e4d8; font-size: 12px; line-height: 1.45; }
+.genai-history-diagnosis { margin: 0; color: #f0d591; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .genai-inline-note { display: block; margin: 5px 0 0; color: #9ebcaa !important; font-size: 13px !important; }
 .genai-detail-button { min-height: 34px; border: 1px solid #8acb9350; border-radius: 7px; padding: 7px 10px; color: #c8f2ce; background: #14271a; font: inherit; font-size: 13px; font-weight: 800; white-space: nowrap; }
 .genai-detail-button:hover { background: #1d3b26; }
@@ -203,8 +217,40 @@
 .genai-detail-sql-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; }
 .genai-sql { max-height: 320px; overflow: auto; margin: 0; padding: 11px; border: 1px solid #ffffff10; border-radius: 6px; color: #b8d8bd; background: #080d09; font: 13px/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; overscroll-behavior: contain; }
 .genai-detail-section > .genai-muted { margin-top: 7px; font-size: 13px; }
+.genai-outcome-panel { margin: 0 !important; }
+.genai-outcome-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.genai-outcome-card { display: grid; min-width: 0; gap: 7px; border: 1px solid #b7e5c51b; border-radius: 10px; padding: 13px; color: #c5d9c8; background: #111b14; text-align: start; cursor: pointer; }
+.genai-outcome-card:hover { border-color: #b8ecac66; background: #17261b; }
+.genai-outcome-card:focus-visible { outline: 2px solid #b8ecac; outline-offset: 2px; }
+.genai-outcome-card > span:first-child { font-size: 12px; font-weight: 750; }
+.genai-outcome-card > strong { color: #f4fbf4; font: 600 32px/1 'Barlow Condensed', sans-serif; }
+.genai-outcome-card > small { color: #9db1a0; font-size: 11px; line-height: 1.45; }
+.genai-outcome-card .genai-outcome-action { color: #b8ecac; font-size: 11px; }
+.genai-outcome-card--concluidas_sem_falhas { border-inline-start: 3px solid #82dc91; }
+.genai-outcome-card--concluidas_com_falhas { border-inline-start: 3px solid #f0d591; }
+.genai-outcome-card--sem_resposta { border-inline-start: 3px solid #ff8f98; }
+.genai-outcome-card--canceladas { border-inline-start: 3px solid #aeb8ca; }
+.genai-pending-note { margin: 10px 0 5px; border-inline-start: 3px solid #e2bf6d; padding: 7px 10px; color: #eddaaa; background: #342c174f; font-size: 12px; line-height: 1.5; }
+.genai-models-panel caption { padding: 8px 0; color: #96aa99; text-align: start; font-size: 11px; }
+.genai-outcome-legend { display: flex; flex-wrap: wrap; gap: 8px 15px; margin-bottom: 12px; color: #aec1b0; font-size: 11px; }
+.genai-outcome-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.genai-outcome-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.genai-outcome-plot { position: relative; min-width: 0; }
+.genai-outcome-bars { display: flex; align-items: end; gap: 1px; border-bottom: 1px solid #ffffff1d; min-height: 180px; padding: 0 2px; }
+.genai-outcome-day { flex: 1 1 0; min-width: 0; }
+.genai-outcome-bar-column { display: grid; width: 100%; min-width: 0; justify-items: center; align-items: end; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.genai-outcome-bar-column:is(:hover, :focus-visible) { background: #ffffff0c; }
+.genai-outcome-bar-column:focus-visible { outline: 1px solid #b8ecac; outline-offset: 1px; }
+.genai-outcome-bar { display: flex; align-items: end; flex-direction: column-reverse; width: 100%; max-width: 22px; justify-content: end; }
+.genai-outcome-bar i { display: block; width: 100%; min-height: 1px; }
+.genai-diagnosis-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.genai-diagnosis-grid article { min-width: 0; border: 1px solid #ffffff11; border-radius: 7px; padding: 10px; background: #ffffff03; }
+.genai-diagnosis-grid article > span { display: block; color: #97ad9b; font-size: 12px; }
+.genai-diagnosis-grid article > strong { display: block; margin-top: 5px; color: #edf6ee; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.genai-diagnosis-grid strong .genai-result-label { color: inherit; font: inherit; }
 @media (max-width: 1050px) {
   .genai-metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .genai-outcome-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .genai-detail-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
@@ -219,6 +265,7 @@
   .genai-daily-chart { height: 175px; }
   .genai-panel-heading { align-items: flex-start; }
   .genai-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .genai-diagnosis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .genai-history-heading { align-items: flex-start; flex-direction: column; gap: 6px; }
   .genai-history-heading h2 { font-size: 22px; }
   .genai-history-table-wrap { display: none; }
@@ -228,7 +275,34 @@
   .genai-detail-dialog { width: 100%; max-width: none; height: 100%; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
   .genai-detail-dialog > .dialog-content { min-height: 100%; padding: 20px 16px; }
   .genai-detail-sql-grid { grid-template-columns: 1fr; }
+  .genai-outcome-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .genai-outcome-card { padding: 10px; }
+  .genai-outcome-card > strong { font-size: 28px; }
+  .genai-lookup-banner { align-items: flex-start; flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) {
   .genai-skeleton, .genai-chart-skeleton, .genai-table-skeleton { animation: none; }
 }
+
+.genai-metric > span, .genai-metric > small, .genai-chart-controls button { font-size: 13px; }
+.genai-trend-panel .genai-chart-controls { margin-block-end: 22px; }
+.genai-trend-panel .genai-outcome-legend { margin-block-end: 24px; }
+.genai-history-heading h2 { scroll-margin-top: 100px; }
+@media (max-width: 700px) {
+  .genai-chart-controls { flex-wrap: wrap; }
+  .genai-chart-controls button { min-height: 38px; }
+}
+
+.genai-chart-tooltip.genai-point-tooltip {
+  --point-tooltip-width: min(190px, 100%);
+  position: absolute;
+  z-index: 2;
+  width: var(--point-tooltip-width);
+  box-sizing: border-box;
+  pointer-events: none;
+  background: #18251c;
+  border: 1px solid #b7e5c54d;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.genai-point-tooltip p { margin: 0; color: #e3efe4; }

@@ -2182,6 +2182,7 @@ class AgentService:
         attempts = [query]
         if reference_fallback is not None and query != reference_fallback:
             attempts.append(reference_fallback)
+        had_query_candidate_failure = False
         query_started_at = time.perf_counter()
         for candidate in attempts:
             verification_started_at = None
@@ -2215,6 +2216,7 @@ class AgentService:
                 break
             except (SqlValidationError, QueryExecutionError, QueryTimeoutError,
                     EvaluationMismatch) as exc:
+                had_query_candidate_failure = True
                 if (verification_started_at is not None and isinstance(exc, EvaluationMismatch)
                         and (trace := current_trace())):
                     trace.record_stage(
@@ -2279,8 +2281,14 @@ class AgentService:
                         query = repair_sql
                         query_source = "model_repaired"
                         break
-                    except (AgentError, SqlValidationError, QueryExecutionError,
-                            QueryTimeoutError, EvaluationMismatch, ProviderTransientError) as repair_error:
+                    except (
+                        AgentError,
+                        SqlValidationError,
+                        QueryExecutionError,
+                        QueryTimeoutError,
+                        EvaluationMismatch,
+                        ProviderTransientError,
+                    ) as repair_error:
                         if (repair_verification_started_at is not None
                                 and isinstance(repair_error, EvaluationMismatch)
                                 and (trace := current_trace())):
@@ -2429,6 +2437,7 @@ class AgentService:
                     }.items()
                     if value is not None
                 },
+                recovered=bool(trace.failed_provider or had_query_candidate_failure),
             )
         insight_started_at = time.perf_counter()
         if "margem" in result.columns:

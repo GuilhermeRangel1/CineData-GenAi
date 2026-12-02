@@ -8,7 +8,7 @@ from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Any, Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -118,6 +118,13 @@ def _finish_for_error(telemetry: QuestionTrace, content: dict[str, Any]) -> None
     error = content.get("error")
     error_code = error.get("code") if isinstance(error, dict) else None
     telemetry.final_stage = "falha"
+    telemetry.outcome = (
+        "pediu_esclarecimento" if error_code == "ambiguous_question"
+        else "fora_do_escopo" if error_code == "unsupported_question"
+        else "nao_registrado"
+    )
+    telemetry.record_error(error_code)
+    telemetry.mark_final_response()
     telemetry.finish("timeout" if error_code == "query_timeout" else "erro")
 
 
@@ -151,7 +158,14 @@ def _finish_for_result(
             }.items()
             if value is not None
         },
+        outcome=(
+            "resposta_de_ajuda" if result.metadata.source == "platform"
+            else "sem_resultados" if not result.rows
+            else "com_dados"
+        ),
+        recovered=telemetry.recovered,
     )
+    telemetry.mark_final_response()
     telemetry.finish("sucesso")
 
 
@@ -236,11 +250,20 @@ def answer_question(
         result = _run_question(payload, service, telemetry)
     except HTTPException as exc:
         telemetry.final_stage = "falha"
+        telemetry.record_error(
+            "query_timeout" if exc.status_code == 504
+            else "gold_unavailable" if exc.status_code == 503
+            else "agent_error" if exc.status_code == 502
+            else "internal_error"
+        )
+        telemetry.mark_final_response()
         telemetry.finish("timeout" if exc.status_code == 504 else "erro")
         exc.headers = {**(exc.headers or {}), "X-Request-ID": telemetry.request_id}
         raise
     except Exception:
         telemetry.final_stage = "falha"
+        telemetry.record_error("internal_error")
+        telemetry.mark_final_response()
         telemetry.finish("erro")
         raise
 
@@ -296,11 +319,20 @@ def internal_answer_question(
         result = _run_question(payload, service, telemetry)
     except HTTPException as exc:
         telemetry.final_stage = "falha"
+        telemetry.record_error(
+            "query_timeout" if exc.status_code == 504
+            else "gold_unavailable" if exc.status_code == 503
+            else "agent_error" if exc.status_code == 502
+            else "internal_error"
+        )
+        telemetry.mark_final_response()
         telemetry.finish("timeout" if exc.status_code == 504 else "erro")
         exc.headers = {**(exc.headers or {}), "X-Request-ID": telemetry.request_id}
         raise
     except Exception:
         telemetry.final_stage = "falha"
+        telemetry.record_error("internal_error")
+        telemetry.mark_final_response()
         telemetry.finish("erro")
         raise
     _finish_for_result(telemetry, result)
@@ -533,10 +565,17 @@ async def internal_observability_requests(
     provedor: str | None = Query(default=None, max_length=80),
     modelo: str | None = Query(default=None, max_length=160),
     status: Literal[
-        "sucesso", "concluida_sem_falhas", "concluida_com_falhas", "erro", "timeout", "cancelada"
+        "sucesso", "concluida_sem_falhas", "concluida_com_falhas", "erro", "timeout",
+        "cancelada", "sem_resposta"
     ] | None = None,
     cache: Literal["sim", "nao"] | None = None,
-    status_chamada: Literal["sucesso", "erro", "timeout"] | None = None,
+    status_chamada: Literal["sucesso", "erro", "timeout", "falha"] | None = None,
+    resultado: Literal[
+        "com_dados", "sem_resultados", "pediu_esclarecimento", "fora_do_escopo",
+        "resposta_de_ajuda", "nao_registrado",
+    ] | None = None,
+    avaliacao: Literal["avaliada", "divergente", "sem_avaliacao"] | None = None,
+    request_id: UUID | None = None,
     pagina: int = Query(default=1, ge=1),
     tamanho_pagina: int = Query(default=25, ge=1, le=100),
 ) -> dict[str, Any]:
@@ -558,6 +597,9 @@ async def internal_observability_requests(
         status=status,
         cache_hit=cache == "sim" if cache is not None else None,
         attempt_status=status_chamada,
+        outcome=resultado,
+        verification=avaliacao,
+        request_id=str(request_id) if request_id else None,
         page=pagina,
         page_size=tamanho_pagina,
     )
@@ -571,10 +613,10 @@ async def internal_observability_requests(
 
 @v1_router.get("/internal/observability/perguntas/{request_id}", tags=["internal"])
 async def internal_observability_detail(
-    request_id: str,
+    request_id: UUID,
     _: None = Depends(_validate_internal_token),
 ) -> dict[str, Any]:
-    detail = await asyncio.to_thread(get_telemetry_store().get_detail, request_id)
+    detail = await asyncio.to_thread(get_telemetry_store().get_detail, str(request_id))
     if detail is None:
         raise HTTPException(status_code=404, detail="Registro não encontrado.")
     return detail
@@ -585,12 +627,12 @@ async def internal_observability_detail(
     tags=["internal"],
 )
 async def internal_owner_question_detail(
-    request_id: str,
+    request_id: UUID,
     _: None = Depends(_validate_internal_token),
     owner_user_id: str = Header(min_length=1, max_length=32, alias="X-CineData-User-ID"),
 ) -> dict[str, Any]:
     detail = await asyncio.to_thread(
-        get_telemetry_store().get_owner_detail, request_id, owner_user_id
+        get_telemetry_store().get_owner_detail, str(request_id), owner_user_id
     )
     if detail is None:
         raise HTTPException(status_code=404, detail="Registro não encontrado.")
@@ -607,6 +649,7 @@ async def _stream_question(
 
     async def events():
         try:
+            telemetry.mark_first_progress()
             yield _stream_event(
                 "progress",
                 request_id=telemetry.request_id,
@@ -623,6 +666,13 @@ async def _stream_question(
                 result = await asyncio.to_thread(_run_question, payload, service, telemetry)
             except HTTPException as exc:
                 telemetry.final_stage = "falha"
+                telemetry.record_error(
+                    "query_timeout" if exc.status_code == 504
+                    else "gold_unavailable" if exc.status_code == 503
+                    else "agent_error" if exc.status_code == 502
+                    else "internal_error"
+                )
+                telemetry.mark_final_response()
                 await asyncio.to_thread(
                     telemetry.finish,
                     "timeout" if exc.status_code == 504 else "erro",
@@ -640,6 +690,8 @@ async def _stream_question(
                 return
             except Exception:
                 telemetry.final_stage = "falha"
+                telemetry.record_error("internal_error")
+                telemetry.mark_final_response()
                 await asyncio.to_thread(telemetry.finish, "erro")
                 logger.error("Falha inesperada no fluxo de progresso GenAI.")
                 yield _stream_event(
@@ -688,6 +740,9 @@ async def _stream_question(
                 stage=stage,
                 message=message,
             )
+            if telemetry.first_progress_ms is None:
+                telemetry.mark_first_progress()
+            telemetry.mark_final_response()
             await asyncio.to_thread(_finish_for_result, telemetry, result)
             yield _stream_event(
                 "result",

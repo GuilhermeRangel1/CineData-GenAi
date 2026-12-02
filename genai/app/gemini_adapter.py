@@ -13,7 +13,7 @@ from google.genai import types
 from app.agent_models import ModelTurn, ToolCall, ToolDefinition
 from app.complexity_router import QuestionComplexity
 from app.errors import ProviderConfigurationError, ProviderTransientError
-from app.observability import current_trace
+from app.observability import current_trace, provider_error_code
 
 logger = logging.getLogger(__name__)
 
@@ -130,7 +130,7 @@ class GeminiToolCallingModel:
                         model=selected_model,
                         duration_seconds=time.perf_counter() - attempt_started,
                         status="timeout" if isinstance(exc, TimeoutError) else "erro",
-                        error_code=type(exc).__name__,
+                        error_code=provider_error_code(exc),
                         fallback=index > 0,
                     )
                 can_fallback = index == 0 and fallback_model and self._is_transient_failure(exc)

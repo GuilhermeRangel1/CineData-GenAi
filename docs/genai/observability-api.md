@@ -55,6 +55,17 @@ O serviço aplica a retenção de 90 dias por padrão. Ajuste `GENAI_OBSERVABILI
 
 - O período inclui o dia corrente e é agrupado por dia em UTC. Os indicadores usam perguntas em estado terminal.
 - p50 e p95 usam perguntas concluídas com sucesso e duração registrada. A taxa de erros divide erros e timeouts pelo total do período. A taxa de cache divide acertos pelo mesmo total.
-- O indicador **Acertos** divide as perguntas concluídas com sucesso por todas as perguntas em estado terminal. Ele mede a conclusão do fluxo, sem avaliar a qualidade da resposta.
+- Os quatro desfechos técnicos dividem as perguntas em estado terminal. Uma pergunta concluída com falhas recebeu resposta apesar de uma falha em chamada ao modelo. Cada tentativa continua contada individualmente em uso por modelo.
 - A cobertura do custo usa o total de tentativas. O valor parcial soma as tentativas com estimativa. Uma pergunta sem tentativas tem custo de modelo zero.
-- **Precisão verificada** divide os resultados tabulares do modelo que passaram na comparação pela quantidade de comparações registradas no período. As comparações usam as colunas esperadas e as linhas da consulta de referência no Gold. Uma divergência permanece na amostra mesmo quando a consulta de referência recupera a resposta. Respostas de cache, perguntas sem comparação e registros anteriores à instrumentação ficam fora da amostra. O indicador cobre os dados tabulares e não avalia o texto da resposta.
+- **Concordância com a referência** mostra as perguntas comparadas e a proporção que concordou com a referência. A cobertura informa quantas perguntas do período foram verificadas. As comparações usam as colunas esperadas e as linhas da consulta de referência no Gold. Uma divergência permanece na amostra mesmo quando a consulta de referência recupera a resposta. Respostas de cache, perguntas sem comparação e registros anteriores à instrumentação ficam fora da amostra. O indicador cobre os dados tabulares e não avalia o texto da resposta.
+
+## Diagnóstico administrativo
+
+- O resumo agrega desfechos técnicos no período e por dia. Consultas em andamento há mais de 30 segundos são contabilizadas à parte. Estar em andamento além desse limite é um sinal de investigação; só uma falha registrada pode confirmar timeout.
+- O resumo compara volume, perguntas afetadas, perguntas sem resposta, p95 e estimativa no plano pago com a janela imediatamente anterior de mesma duração. A estimativa do comparativo usa a mesma referência paga da série diária. Períodos sem chamadas com referência têm valor comparativo indisponível.
+- A latência de streaming mede, no servidor, o tempo até emitir o primeiro progresso e a resposta final. Não inclui o tempo de transporte ou de renderização no navegador. Duração e tamanho da amostra também podem ser consultados por cache e modelo.
+- No histórico, `status=sem_resposta` seleciona erros finais e timeouts finais. `status_chamada=falha` seleciona tentativas malsucedidas. Provedor, modelo e status da chamada, quando combinados, correspondem à mesma tentativa. `resultado` filtra o tipo de resposta.
+- `request_id` busca um UUID exato e prevalece sobre período e demais filtros. A consulta pode localizar registros em andamento. Um ID ausente ou expirado retorna lista vazia. A busca continua restrita ao administrador.
+- O detalhe informa o desfecho da resposta, o diagnóstico registrado e a sequência de tentativas. Registros anteriores à coleta podem ter dados ausentes.
+
+No histórico administrativo, `avaliacao` aceita `avaliada`, `divergente` e `sem_avaliacao`. O filtro usa a última comparação registrada por pergunta, incluindo revisões posteriores. Respostas do cache ficam fora da amostra. Uma busca por ID ignora esse filtro.

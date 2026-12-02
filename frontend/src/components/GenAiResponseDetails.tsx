@@ -3,9 +3,10 @@ import { ErroDaApi, obterDetalheMinhaRespostaGenAi } from '../api/client'
 import type { DetalheMinhaRespostaGenAi } from '../types/api'
 import './GenAiResponseDetails.css'
 
-export function GenAiResponseDetails({ requestId, onSessionExpired }: { requestId: string; onSessionExpired?: () => void }) {
+export function GenAiResponseDetails({ requestId, isAdmin = false, onSessionExpired }: { requestId: string; isAdmin?: boolean; onSessionExpired?: () => void }) {
   const panelId = useId()
   const [expanded, setExpanded] = useState(false)
+  const [copyStatus, setCopyStatus] = useState('')
   const [result, setResult] = useState<{ key: string | null; details: DetalheMinhaRespostaGenAi | null; error: string }>({ key: null, details: null, error: '' })
   const [retry, setRetry] = useState(0)
   const resultKey = `${requestId}:${retry}`
@@ -40,8 +41,21 @@ export function GenAiResponseDetails({ requestId, onSessionExpired }: { requestI
     setExpanded((value) => !value)
   }
 
+  async function copyRequestId() {
+    try {
+      const writeText = window.navigator.clipboard?.writeText
+      if (!writeText) throw new Error('Clipboard API unavailable')
+      await writeText.call(window.navigator.clipboard, requestId)
+      setCopyStatus('ID copiado. Cole na busca do histórico administrativo.')
+    } catch {
+      setCopyStatus('Não foi possível copiar automaticamente. Selecione e copie o ID: ' + requestId)
+    }
+  }
+
   return (
     <section className="genai-own-details">
+      {isAdmin && <><div className="genai-own-request-id"><span>ID da resposta <code>{requestId}</code></span><button type="button" onClick={() => void copyRequestId()}>Copiar ID da resposta</button></div>
+      <p className="genai-own-copy-status" aria-live="polite">{copyStatus}</p></>}
       <button type="button" className="genai-own-details-trigger" aria-expanded={expanded} aria-controls={expanded ? panelId : undefined} onClick={toggleDetails}>
         Detalhes da resposta <span aria-hidden="true">{expanded ? '−' : '+'}</span>
       </button>
@@ -58,7 +72,7 @@ function OwnDetails({ details }: { details: DetalheMinhaRespostaGenAi }) {
     <dl className="genai-own-details-grid">
       <div><dt>Tempo de resposta</dt><dd>{details.duracao_ms === null ? 'Indisponível' : details.duracao_ms < 1000 ? `${details.duracao_ms} ms` : `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(details.duracao_ms / 1000)} s`}</dd></div>
       <div><dt>Origem da resposta</dt><dd>{sourceLabel(details.origem)}</dd></div>
-      <div><dt>Linhas de dados</dt><dd>{details.linhas_retornadas === null ? 'Indisponível' : new Intl.NumberFormat('pt-BR').format(details.linhas_retornadas)}</dd></div>
+      <div><dt>Resultados da consulta</dt><dd>{details.linhas_retornadas === null ? 'Indisponível' : new Intl.NumberFormat('pt-BR').format(details.linhas_retornadas)}</dd></div>
       {filters.length > 0 && <div className="genai-own-filter-list"><dt>Filtros aplicados</dt><dd>{filters.map(([key, value]) => <span key={key}>{filterLabel(key)}: {displayValue(value)}</span>)}</dd></div>}
     </dl>
     {details.sql_executado ? <details className="genai-own-sql"><summary>Ver SQL executado</summary><p>Valores literais podem estar ocultados por privacidade.</p><pre>{details.sql_executado}</pre></details> : <p className="genai-own-no-sql">Sem SQL executado para esta resposta.</p>}

@@ -34,6 +34,31 @@ def _timestamp(value: datetime) -> str:
     return value.astimezone(UTC).isoformat(timespec="milliseconds")
 
 
+def provider_error_code(error: Exception) -> str:
+    """Map provider exceptions to a small safe code set; never persist messages."""
+
+    response = getattr(error, "response", None)
+    status = (
+        getattr(error, "status_code", None)
+        or getattr(response, "status_code", None)
+        or getattr(error, "code", None)
+    )
+    try:
+        status = int(status)
+    except (TypeError, ValueError):
+        status = None
+    name = type(error).__name__.lower()
+    if status == 429:
+        return "rate_limited"
+    if status in {401, 403}:
+        return "provider_auth"
+    if status in {408, 504} or "timeout" in name:
+        return "provider_timeout"
+    if status is not None and status >= 500:
+        return "provider_unavailable"
+    return "provider_error"
+
+
 def sanitize_sql(sql: str | None) -> str | None:
     """Store displayable SQL while removing all literal values from telemetry."""
 
@@ -151,7 +176,14 @@ class TelemetryStore:
                     filters_json TEXT,
                     sql_generated TEXT,
                     sql_executed TEXT,
-                    row_count INTEGER
+                    row_count INTEGER,
+                    outcome TEXT,
+                    error_code TEXT,
+                    failed_stage TEXT,
+                    failed_provider TEXT,
+                    first_progress_ms INTEGER,
+                    final_response_ms INTEGER,
+                    recovered INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE INDEX IF NOT EXISTS ix_genai_requests_started
                     ON genai_requests(started_at DESC);
@@ -187,6 +219,23 @@ class TelemetryStore:
                     ON genai_attempts(provider, model);
                 """
             )
+            columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(genai_requests)")
+            }
+            migrations = {
+                "outcome": "TEXT",
+                "error_code": "TEXT",
+                "failed_stage": "TEXT",
+                "failed_provider": "TEXT",
+                "first_progress_ms": "INTEGER",
+                "final_response_ms": "INTEGER",
+                "recovered": "INTEGER NOT NULL DEFAULT 0",
+            }
+            for name, declaration in migrations.items():
+                if name not in columns:
+                    connection.execute(
+                        f"ALTER TABLE genai_requests ADD COLUMN {name} {declaration}"
+                    )
             self._schema_ready = True
 
     def _write(self, operation) -> None:
@@ -270,7 +319,9 @@ class TelemetryStore:
         self._write(
             lambda connection: connection.execute(
                 """UPDATE genai_requests SET finished_at=?, status=?, duration_ms=?, cache_hit=?,
-               source=?, query_id=?, filters_json=? WHERE request_id=?""",
+               source=?, query_id=?, filters_json=?, outcome=?, error_code=?, failed_stage=?,
+               failed_provider=?, first_progress_ms=?, final_response_ms=?, recovered=?
+               WHERE request_id=?""",
                 (
                     _timestamp(_now()),
                     status,
@@ -279,6 +330,13 @@ class TelemetryStore:
                     trace.source,
                     trace.query_id,
                     filters_json,
+                    trace.outcome,
+                    trace.error_code,
+                    trace.failed_stage,
+                    trace.failed_provider,
+                    trace.first_progress_ms,
+                    trace.final_response_ms,
+                    int(trace.recovered),
                     trace.request_id,
                 ),
             )
@@ -288,15 +346,32 @@ class TelemetryStore:
     def _request_item(row: sqlite3.Row, attempts: list[sqlite3.Row]) -> dict[str, Any]:
         attempt_count = row["attempt_n"]
         cost_count = row["cost_n"]
+        is_pending = row["status"] == "in_progress"
+        pending_too_long = is_pending and (
+            _now() - datetime.fromisoformat(row["started_at"])
+        ).total_seconds() > 30
         attempt_status_counts: dict[str, int] = {}
         for attempt in attempts:
             status = attempt["status"]
             attempt_status_counts[status] = attempt_status_counts.get(status, 0) + 1
+        failed_attempts = [attempt for attempt in attempts if attempt["status"] != "sucesso"]
+        latest_failure = failed_attempts[-1] if failed_attempts else None
+        error_code = row["error_code"] or (
+            latest_failure["error_code"] if latest_failure else None
+        )
+        if error_code is None and row["status"] == "timeout":
+            error_code = "query_timeout"
+        elif error_code is None and row["status"] == "erro":
+            error_code = "internal_error"
+        failed_stage = row["failed_stage"] or (
+            "provedor" if latest_failure else "execucao_gold" if row["status"] == "timeout"
+            else "agente" if row["status"] == "erro" else None
+        )
         return {
             "request_id": row["request_id"],
             "iniciada_em": row["started_at"],
             "rota": row["route"],
-            "status": row["status"],
+            "status": "em_andamento" if is_pending else row["status"],
             "duracao_ms": row["duration_ms"],
             "cache_hit": bool(row["cache_hit"]),
             "chamadas_modelo": attempt_count,
@@ -311,6 +386,17 @@ class TelemetryStore:
             "modelos": list(dict.fromkeys(attempt["model"] for attempt in attempts)),
             "falhas_modelo": attempt_count - attempt_status_counts.get("sucesso", 0),
             "status_chamadas": attempt_status_counts,
+            "resultado": row["outcome"],
+            "provedor_falho": row["failed_provider"] or (
+                latest_failure["provider"] if latest_failure else None
+            ),
+            "causa": error_code,
+            "etapa_falha": failed_stage,
+            "recuperada": bool(
+                row["recovered"] or (row["status"] == "sucesso" and failed_attempts)
+            ),
+            "em_andamento": is_pending,
+            "pendente_atrasada": pending_too_long,
             **_reference_summary(attempts),
         }
 
@@ -327,26 +413,56 @@ class TelemetryStore:
         page_size: int,
         cache_hit: bool | None = None,
         attempt_status: str | None = None,
+        request_id: str | None = None,
+        outcome: str | None = None,
+        verification: str | None = None,
     ) -> tuple[int, list[dict[str, Any]]]:
-        where = ["q.started_at >= ?", "q.started_at < ?", "q.status <> 'in_progress'"]
-        args: list[Any] = [start, end]
+        if request_id:
+            route = provider = model = status = outcome = verification = None
+            cache_hit = attempt_status = None
+            where = ["q.request_id = ?"]
+            args: list[Any] = [request_id]
+        else:
+            where = ["q.started_at >= ?", "q.started_at < ?", "q.status <> 'in_progress'"]
+            args = [start, end]
         split_success = status in {"concluida_sem_falhas", "concluida_com_falhas"}
         if split_success:
             where.append("q.status = 'sucesso'")
             failure_exists = (
-                "EXISTS (SELECT 1 FROM genai_attempts a "
+                "(q.recovered = 1 OR EXISTS (SELECT 1 FROM genai_attempts a "
                 "WHERE a.request_id=q.request_id AND a.status <> 'sucesso')"
+                ")"
             )
             where.append(
                 failure_exists if status == "concluida_com_falhas" else f"NOT {failure_exists}"
             )
+        elif status == "sem_resposta":
+            where.append("q.status IN ('erro','timeout')")
         for column, value in (("q.route", route), ("q.status", None if split_success else status)):
+            if status == "sem_resposta" and column == "q.status":
+                value = None
             if value:
                 where.append(f"{column} = ?")
                 args.append(value)
         if cache_hit is not None:
             where.append("q.cache_hit = ?")
             args.append(int(cache_hit))
+        if outcome:
+            where.append("q.outcome = ?")
+            args.append(outcome)
+        if verification:
+            latest_check = (
+                "(SELECT s.status FROM genai_stages s WHERE s.request_id=q.request_id "
+                "AND q.cache_hit=0 AND s.name IN "
+                "('validacao_referencia', 'validacao_referencia_retroativa') "
+                "ORDER BY s.id DESC LIMIT 1)"
+            )
+            if verification == "avaliada":
+                where.append(f"{latest_check} IS NOT NULL")
+            elif verification == "divergente":
+                where.append(f"{latest_check} <> 'sucesso'")
+            elif verification == "sem_avaliacao":
+                where.append(f"{latest_check} IS NULL")
         if provider or model or attempt_status:
             attempt_filters = ["a.request_id=q.request_id"]
             if provider:
@@ -356,8 +472,11 @@ class TelemetryStore:
                 attempt_filters.append("a.model=?")
                 args.append(model)
             if attempt_status:
-                attempt_filters.append("a.status=?")
-                args.append(attempt_status)
+                if attempt_status == "falha":
+                    attempt_filters.append("a.status IN ('erro','timeout')")
+                else:
+                    attempt_filters.append("a.status=?")
+                    args.append(attempt_status)
             where.append(
                 f"EXISTS (SELECT 1 FROM genai_attempts a WHERE {' AND '.join(attempt_filters)})"
             )
@@ -393,8 +512,8 @@ class TelemetryStore:
                 request_ids = [row["request_id"] for row in rows]
                 placeholders = ",".join("?" for _ in request_ids)
                 attempts = connection.execute(
-                    f"""SELECT request_id, provider, model, input_tokens, output_tokens
-                        , status FROM genai_attempts
+                    f"""SELECT request_id, provider, model, input_tokens, output_tokens,
+                        status, error_code FROM genai_attempts
                         WHERE request_id IN ({placeholders}) ORDER BY id""",
                     request_ids,
                 )
@@ -409,7 +528,7 @@ class TelemetryStore:
     ) -> dict[str, Any] | None:
         with self._connect() as connection:
             self._ensure_schema(connection)
-            sql = "SELECT * FROM genai_requests WHERE request_id = ? AND status <> 'in_progress'"
+            sql = "SELECT * FROM genai_requests WHERE request_id = ?"
             args: list[Any] = [request_id]
             if owner_user_id is not None:
                 sql += " AND owner_user_id = ?"
@@ -427,23 +546,59 @@ class TelemetryStore:
                    FROM genai_attempts WHERE request_id=? ORDER BY id""",
                 (request_id,),
             ).fetchall()
+        failed_attempts = [attempt for attempt in attempts if attempt["status"] != "sucesso"]
+        latest_failure = failed_attempts[-1] if failed_attempts else None
+        failed_stage_row = next(
+            (stage for stage in reversed(stages) if stage["status"] in {"erro", "timeout"}),
+            None,
+        )
+        cause = row["error_code"] or (
+            latest_failure["error_code"] if latest_failure else None
+        )
+        if cause is None and row["status"] == "timeout":
+            cause = "query_timeout"
+        elif cause is None and row["status"] == "erro":
+            cause = "internal_error"
+        failure_stage = row["failed_stage"] or (
+            "provedor" if latest_failure else failed_stage_row["name"]
+            if failed_stage_row else "execucao_gold" if row["status"] == "timeout"
+            else "agente" if row["status"] == "erro" else None
+        )
         return {
             "request_id": row["request_id"],
             "iniciada_em": row["started_at"],
             "finalizada_em": row["finished_at"],
             "rota": row["route"],
-            "status": row["status"],
+            "status": "em_andamento" if row["status"] == "in_progress" else row["status"],
             "duracao_total_ms": row["duration_ms"],
             "cache_hit": bool(row["cache_hit"]),
             "origem": row["source"],
             "pergunta_referencia": _reference_questions.get(row["query_id"]),
             "filtros": json.loads(row["filters_json"] or "{}"),
+            "resultado": row["outcome"],
+            "causa": cause,
+            "etapa_falha": failure_stage,
+            "provedor_falho": row["failed_provider"] or (
+                latest_failure["provider"] if latest_failure else None
+            ),
+            "recebeu_resposta": row["status"] == "sucesso",
+            "recuperada": bool(
+                row["recovered"] or (row["status"] == "sucesso" and failed_attempts)
+            ),
+            "em_andamento": row["status"] == "in_progress",
+            "pendente_atrasada": row["status"] == "in_progress" and (
+                _now() - datetime.fromisoformat(row["started_at"])
+            ).total_seconds() > 30,
+            "primeiro_progresso_ms": row["first_progress_ms"],
+            "resposta_final_ms": row["final_response_ms"],
+            "concordancia_referencia": self._reference_detail(stages),
             "etapas": [
                 dict(nome=s["name"], duracao_ms=s["duration_ms"], status=s["status"])
                 for s in stages
             ],
             "tentativas": [
                 {
+                    "numero_tentativa": index,
                     "provedor": a["provider"],
                     "modelo": a["model"],
                     "duracao_ms": a["duration_ms"],
@@ -454,13 +609,21 @@ class TelemetryStore:
                     "moeda": "USD" if a["estimated_cost_usd"] is not None else None,
                     "codigo_erro": a["error_code"],
                     "fallback": bool(a["fallback"]),
+                    "recuperada": bool(row["recovered"] and a["status"] != "sucesso"),
                 }
-                for a in attempts
+                for index, a in enumerate(attempts, start=1)
             ],
             "sql_gerado": row["sql_generated"],
             "sql_executado": row["sql_executed"],
             "linhas_retornadas": row["row_count"],
         }
+
+    @staticmethod
+    def _reference_detail(stages: list[sqlite3.Row]) -> str:
+        checks = [stage["status"] for stage in stages if stage["name"] in {"validacao_referencia", "validacao_referencia_retroativa"}]
+        if not checks:
+            return "sem_avaliacao"
+        return "concordante" if checks[-1] == "sucesso" else "divergente"
 
     def get_owner_detail(self, request_id: str, owner_user_id: str) -> dict[str, Any] | None:
         with self._connect() as connection:
@@ -482,7 +645,14 @@ class TelemetryStore:
             "linhas_retornadas": row["row_count"],
         }
 
-    def summary(self, *, start: str, end: str, period_days: int) -> dict[str, Any]:
+    def summary(
+        self,
+        *,
+        start: str,
+        end: str,
+        period_days: int,
+        compare_previous: bool = True,
+    ) -> dict[str, Any]:
         with self._connect() as connection:
             self._ensure_schema(connection)
             requests = connection.execute(
@@ -500,25 +670,43 @@ class TelemetryStore:
                    AND q.status <> 'in_progress' ORDER BY q.started_at""",
                 (start, end),
             ).fetchall()
-            verified, matched = connection.execute(
-                """SELECT COUNT(*), COUNT(CASE WHEN s.status = 'sucesso' THEN 1 END)
-                   FROM genai_stages s JOIN genai_requests q ON q.request_id=s.request_id
+            verification_rows = connection.execute(
+                """SELECT s.request_id, s.status FROM genai_stages s
+                   JOIN genai_requests q ON q.request_id=s.request_id
                    WHERE q.started_at >= ? AND q.started_at < ?
-                   AND q.status IN ('sucesso', 'erro', 'timeout')
-                   AND q.cache_hit = 0
-                   AND s.name IN ('validacao_referencia', 'validacao_referencia_retroativa')""",
+                   AND q.status <> 'in_progress' AND q.cache_hit = 0
+                   AND s.name IN ('validacao_referencia', 'validacao_referencia_retroativa')
+                   ORDER BY s.id""",
                 (start, end),
-            ).fetchone()
+            ).fetchall()
+            stale_pending = connection.execute(
+                "SELECT COUNT(*) FROM genai_requests WHERE status='in_progress' AND started_at < ?",
+                (_timestamp(_now() - timedelta(seconds=30)),),
+            ).fetchone()[0]
+            verification_by_request = {
+                row["request_id"]: row["status"] for row in verification_rows
+            }
+            verified = len(verification_by_request)
+            matched = sum(status == "sucesso" for status in verification_by_request.values())
+            diverged = sum(status != "sucesso" for status in verification_by_request.values())
         total = len(requests)
         completed = [
             r for r in requests if r["status"] == "sucesso" and r["duration_ms"] is not None
         ]
         latencies = sorted(int(r["duration_ms"]) for r in completed)
 
-        def percentile(p: float) -> int | None:
-            if not latencies:
+        def percentile(values: list[int], p: float) -> int | None:
+            if not values:
                 return None
-            return latencies[max(0, math.ceil(p * len(latencies)) - 1)]
+            return values[max(0, math.ceil(p * len(values)) - 1)]
+
+        def latency(values: list[int]) -> dict[str, int | None]:
+            values.sort()
+            return {
+                "p50_ms": percentile(values, 0.5),
+                "p95_ms": percentile(values, 0.95),
+                "base": len(values),
+            }
 
         known_costs = [
             a["estimated_cost_usd"] for a in attempts if a["estimated_cost_usd"] is not None
@@ -528,7 +716,33 @@ class TelemetryStore:
         hits = sum(bool(r["cache_hit"]) for r in requests)
         errors = sum(r["status"] in {"erro", "timeout"} for r in requests)
         successes = sum(r["status"] == "sucesso" for r in requests)
-        clean_successes = sum(r["status"] == "sucesso" and not r["model_failure"] for r in requests)
+        clean_successes = sum(
+            r["status"] == "sucesso" and not r["model_failure"] and not r["recovered"]
+            for r in requests
+        )
+        recovered_requests = sum(
+            r["status"] == "sucesso" and (r["recovered"] or r["model_failure"])
+            for r in requests
+        )
+        failure_requests = sum(
+            bool(r["model_failure"]) or bool(r["recovered"]) for r in requests
+        )
+        cancelled = sum(r["status"] == "cancelada" for r in requests)
+        no_response = errors
+        outcomes = {
+            "concluidas_sem_falhas": clean_successes,
+            "concluidas_com_falhas": max(0, successes - clean_successes),
+            "sem_resposta": no_response,
+            "canceladas": cancelled,
+        }
+        desfechos = {
+            key: {
+                "quantidade": value,
+                "taxa": value / total if total else None,
+                "base": total,
+            }
+            for key, value in outcomes.items()
+        }
 
         model_rows: dict[tuple[str, str], list[sqlite3.Row]] = {}
         for attempt in attempts:
@@ -546,6 +760,7 @@ class TelemetryStore:
                     "modelo": model,
                     "chamadas": len(rows),
                     "falhas_modelo": sum(row["status"] != "sucesso" for row in rows),
+                    **latency([int(row["duration_ms"]) for row in rows]),
                     **_reference_summary(rows),
                     "tokens_entrada": sum(in_tokens) if in_tokens else None,
                     "tokens_saida": sum(out_tokens) if out_tokens else None,
@@ -581,6 +796,22 @@ class TelemetryStore:
                 {
                     "data": day.isoformat(),
                     "perguntas": len(day_requests),
+                    "total_periodo": len(day_requests),
+                    **{
+                        key: sum(
+                            (row["status"] == "sucesso" and not row["model_failure"]
+                             and not row["recovered"])
+                            if key == "concluidas_sem_falhas"
+                            else (row["status"] == "sucesso"
+                                  and (row["model_failure"] or row["recovered"]))
+                            if key == "concluidas_com_falhas"
+                            else row["status"] in {"erro", "timeout"}
+                            if key == "sem_resposta"
+                            else row["status"] == "cancelada"
+                            for row in day_requests
+                        )
+                        for key in outcomes
+                    },
                     "latencia_p95_ms": day_latencies[
                         max(0, math.ceil(0.95 * len(day_latencies)) - 1)
                     ]
@@ -592,22 +823,68 @@ class TelemetryStore:
                     "moeda": "USD" if costs or not day_attempts else None,
                     **_reference_summary(day_attempts),
                     "respostas_com_tempo": len(day_latencies),
+                    "chamadas_modelo": len(day_attempts),
+                    "status_chamadas": {
+                        status: sum(attempt["status"] == status for attempt in day_attempts)
+                        for status in ("sucesso", "erro", "timeout")
+                    },
                 }
             )
 
-        return {
+        first_progress = [
+            int(row["first_progress_ms"])
+            for row in requests
+            if row["first_progress_ms"] is not None
+        ]
+        final_response = [
+            int(row["final_response_ms"])
+            for row in requests
+            if row["final_response_ms"] is not None
+        ]
+        cache_latencies = [
+            int(row["duration_ms"])
+            for row in requests
+            if row["cache_hit"] and row["duration_ms"] is not None
+        ]
+        processing_latencies = [
+            int(row["duration_ms"])
+            for row in requests
+            if not row["cache_hit"] and row["duration_ms"] is not None
+        ]
+        latency_by_model = [
+            {
+                "provedor": provider,
+                "modelo": model,
+                "chamadas": len(rows),
+                **latency([int(row["duration_ms"]) for row in rows]),
+            }
+            for (provider, model), rows in sorted(model_rows.items())
+        ]
+        concordance = {
+            "concordantes": matched,
+            "divergentes": diverged,
+            "sem_avaliacao": max(0, total - verified),
+            "recuperadas": recovered_requests,
+            "base": verified,
+        }
+        summary = {
             "periodo_dias": period_days,
             "metricas": {
                 "perguntas": total,
                 "chamadas_modelo": calls,
                 "latencia": {
-                    "p50_ms": percentile(0.5),
-                    "p95_ms": percentile(0.95),
+                    "p50_ms": percentile(latencies, 0.5),
+                    "p95_ms": percentile(latencies, 0.95),
                     "base": len(completed),
                 },
                 "erros": {
                     "quantidade": errors,
                     "taxa": errors / total if total else None,
+                    "base": total,
+                },
+                "falhas": {
+                    "quantidade": failure_requests,
+                    "taxa": failure_requests / total if total else None,
                     "base": total,
                 },
                 "sucessos": {
@@ -620,6 +897,20 @@ class TelemetryStore:
                     "taxa": clean_successes / total if total else None,
                     "base": total,
                 },
+                "desfechos": desfechos,
+                "pendentes_atrasadas": {"quantidade": int(stale_pending), "limite_segundos": 30},
+                "latencia_usuario": {
+                    "primeiro_progresso": latency(first_progress),
+                    "resposta_final": latency(final_response),
+                },
+                "latencia_cache": {
+                    "cache": {"chamadas": sum(bool(r["cache_hit"]) for r in requests),
+                              **latency(cache_latencies)},
+                    "processamento": {"chamadas": sum(not r["cache_hit"] for r in requests),
+                                      **latency(processing_latencies)},
+                },
+                "latencia_por_modelo": latency_by_model,
+                "concordancia_referencia": concordance,
                 "precisao": {
                     "quantidade": matched,
                     "taxa": matched / verified if verified else None,
@@ -638,6 +929,58 @@ class TelemetryStore:
             "evolucao": daily,
             "modelos": models,
         }
+        if compare_previous:
+            previous_end = datetime.fromisoformat(start)
+            previous_start = previous_end - timedelta(days=period_days)
+            previous = self.summary(
+                start=_timestamp(previous_start),
+                end=_timestamp(previous_end),
+                period_days=period_days,
+                compare_previous=False,
+            )
+            previous_metrics = previous["metricas"]
+
+            def comparison(current: float | int | None, before: float | int | None):
+                if current is None or before is None:
+                    return {
+                        "atual": current,
+                        "anterior": before,
+                        "variacao_absoluta": None,
+                        "variacao_percentual": None,
+                    }
+                absolute = current - before
+                return {
+                    "atual": current,
+                    "anterior": before,
+                    "variacao_absoluta": absolute,
+                    "variacao_percentual": (absolute / before * 100) if before else None,
+                }
+
+            previous_start_date = previous_start.date().isoformat()
+            previous_end_date = (previous_end - timedelta(days=1)).date().isoformat()
+            summary["comparacao_periodo_anterior"] = {
+                "periodo_dias": period_days,
+                "anterior": {"inicio": previous_start_date, "fim": previous_end_date},
+                "metricas": {
+                    "perguntas": comparison(total, previous_metrics["perguntas"]),
+                    "sem_resposta": comparison(errors, previous_metrics["erros"]["quantidade"]),
+                    "falhas": comparison(
+                        failure_requests, previous_metrics["falhas"]["quantidade"]
+                    ),
+                    "latencia_p95_ms": comparison(
+                        summary["metricas"]["latencia"]["p95_ms"],
+                        previous_metrics["latencia"]["p95_ms"],
+                    ),
+                    "custo_estimado": comparison(
+                        sum(day["referencia_paga"] or 0 for day in daily)
+                        if any(day["chamadas_com_referencia"] for day in daily) else None,
+                        sum(day["referencia_paga"] or 0 for day in previous["evolucao"])
+                        if any(day["chamadas_com_referencia"] for day in previous["evolucao"])
+                        else None,
+                    ),
+                },
+            }
+        return summary
 
 
 @dataclass
@@ -654,6 +997,13 @@ class QuestionTrace:
     query_id: str | None = None
     filters: dict[str, Any] = field(default_factory=dict)
     final_stage: str = "processing"
+    outcome: str | None = None
+    error_code: str | None = None
+    failed_stage: str | None = None
+    failed_provider: str | None = None
+    first_progress_ms: int | None = None
+    final_response_ms: int | None = None
+    recovered: bool = False
     _finished: bool = False
 
     def __post_init__(self) -> None:
@@ -686,6 +1036,8 @@ class QuestionTrace:
         finally:
             duration = max(0, round((time.perf_counter() - started) * 1000))
             self._safe("add_stage", self.request_id, name, duration, status)
+            if status != "sucesso":
+                self.failed_stage = name
 
     @contextmanager
     def provider_attempt(self, *, fallback: bool):
@@ -703,6 +1055,8 @@ class QuestionTrace:
             max(0, round(duration_seconds * 1000)),
             status,
         )
+        if status != "sucesso":
+            self.failed_stage = name[:80]
 
     def record_attempt(
         self,
@@ -730,6 +1084,10 @@ class QuestionTrace:
             "fallback": fallback or _fallback_attempt.get(),
         }
         self._safe("add_attempt", self.request_id, attempt)
+        if status != "sucesso":
+            self.failed_stage = "provedor"
+            self.failed_provider = provider[:80]
+            self.error_code = error_code[:80] if error_code else self.error_code
 
     def record_generated_sql(self, sql: str | None) -> None:
         self._safe("update_query", self.request_id, generated=sql)
@@ -737,10 +1095,48 @@ class QuestionTrace:
     def record_executed_sql(self, sql: str | None, row_count: int | None = None) -> None:
         self._safe("update_query", self.request_id, executed=sql, row_count=row_count)
 
-    def set_response(self, *, source: str, query_id: str | None, filters: dict[str, Any]) -> None:
+    def set_response(
+        self,
+        *,
+        source: str,
+        query_id: str | None,
+        filters: dict[str, Any],
+        outcome: str | None = None,
+        recovered: bool = False,
+    ) -> None:
         self.source = source
         self.query_id = query_id
         self.filters = filters
+        self.outcome = outcome or self.outcome
+        self.recovered = recovered
+
+    def record_error(self, code: str | None, *, stage: str | None = None) -> None:
+        allowed_codes = {
+            "provider_not_configured", "provider_unavailable", "query_timeout",
+            "gold_unavailable", "guardrail_rejected", "unsupported_question",
+            "ambiguous_question", "agent_error", "internal_error",
+        }
+        self.error_code = code if code in allowed_codes else (self.error_code or "internal_error")
+        if stage:
+            self.failed_stage = stage[:80]
+        elif code in {"provider_not_configured", "provider_unavailable"}:
+            self.failed_stage = self.failed_stage or "provedor"
+        elif code == "query_timeout":
+            self.failed_stage = self.failed_stage or "execucao_sql"
+        elif code == "gold_unavailable":
+            self.failed_stage = self.failed_stage or "gold"
+        elif code in {"ambiguous_question", "guardrail_rejected", "unsupported_question"}:
+            self.failed_stage = self.failed_stage or "validacao_pergunta"
+        else:
+            self.failed_stage = self.failed_stage or "agente"
+
+    def mark_first_progress(self) -> None:
+        if self.first_progress_ms is None:
+            self.first_progress_ms = max(0, round((time.perf_counter() - self.started_perf) * 1000))
+
+    def mark_final_response(self) -> None:
+        if self.final_response_ms is None:
+            self.final_response_ms = max(0, round((time.perf_counter() - self.started_perf) * 1000))
 
     def finish(self, status: Literal["sucesso", "erro", "timeout", "cancelada"]) -> None:
         if self._finished:

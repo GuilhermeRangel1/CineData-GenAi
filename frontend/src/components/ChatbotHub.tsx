@@ -524,7 +524,7 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, onSession
               {mensagens.map((mensagem, indice) => (
                 <article key={`${indice}-${mensagem.role}`} className={`chatbot-message chatbot-message--${mensagem.role}`} data-chatbot-result={mensagem.resposta ? '' : undefined}>
                   {mensagem.role === 'assistant' && <span className="chatbot-message-avatar"><ChatbotRobot compact mood="happy" incognito={modoTemporario} /></span>}
-                  {mensagem.resposta ? <ResultadoGenAi resposta={mensagem.resposta} isAuthenticated={isAuthenticated} onSessionExpired={onSessionExpired} /> : <p>{mensagem.role === 'assistant' ? textoParaExibicao(mensagem.conteudo) : mensagem.conteudo}</p>}
+                  {mensagem.resposta ? <ResultadoGenAi resposta={mensagem.resposta} isAdmin={isAdmin} isAuthenticated={isAuthenticated} onSessionExpired={onSessionExpired} /> : <p>{mensagem.role === 'assistant' ? textoParaExibicao(mensagem.conteudo) : mensagem.conteudo}</p>}
                 </article>
               ))}
               {carregando && (
@@ -579,7 +579,7 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, onSession
   )
 }
 
-function ResultadoGenAi({ resposta, isAuthenticated, onSessionExpired }: { resposta: RespostaGenAi; isAuthenticated: boolean; onSessionExpired?: () => void }) {
+function ResultadoGenAi({ resposta, isAdmin, isAuthenticated, onSessionExpired }: { resposta: RespostaGenAi; isAdmin: boolean; isAuthenticated: boolean; onSessionExpired?: () => void }) {
   const { metadata, rows, insights = [] } = resposta
   const columns = colunasVisiveis(metadata.columns)
   const titulo = tituloResultado(metadata)
@@ -628,7 +628,7 @@ function ResultadoGenAi({ resposta, isAuthenticated, onSessionExpired }: { respo
       {rows.length === 0 && !resposta.answer && <p className="chatbot-result-note">Não encontrei resultados. Tente perguntar de outro jeito.</p>}
       {metadata.truncated && <p className="chatbot-result-note">Exibindo os primeiros {rows.length} resultados.</p>}
       {observacao && <p className="chatbot-result-note">{observacao}</p>}
-      {isAuthenticated && metadata.request_id && <GenAiResponseDetails requestId={metadata.request_id} onSessionExpired={onSessionExpired} />}
+      {isAuthenticated && metadata.request_id && <GenAiResponseDetails requestId={metadata.request_id} isAdmin={isAdmin} onSessionExpired={onSessionExpired} />}
     </div>
   )
 }

@@ -149,22 +149,27 @@ describe('Cliente de observabilidade do GenAI', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ pagina: 1, tamanho_pagina: 25, total: 0, itens: [] })))
       .mockResolvedValueOnce(new Response(JSON.stringify({ request_id: 'req/one' })))
       .mockResolvedValueOnce(new Response(JSON.stringify({ request_id: 'req/one' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ pagina: 1, tamanho_pagina: 5, total: 1, itens: [] })))
     vi.stubGlobal('fetch', fetcher)
 
     await obterResumoAnalyticsGenAi(7)
-    await obterPerguntasAnalyticsGenAi({ periodoDias: 30, pagina: 2, rota: '/questions/stream', provedor: 'Google', modelo: 'flash', status: 'timeout' })
+    await obterPerguntasAnalyticsGenAi({ periodoDias: 30, pagina: 2, rota: '/questions/stream', provedor: 'Google', modelo: 'flash', status: 'timeout', resultado: 'sem_resultados' })
     await obterDetalhePerguntaAnalyticsGenAi('req/one')
     await obterDetalheMinhaRespostaGenAi('req/one')
+    await obterPerguntasAnalyticsGenAi({ periodoDias: 7, pagina: 1, tamanhoPagina: 5, request_id: 'lookup-id' })
 
     const historyUrl = new URL(fetcher.mock.calls[1][0] as string)
     expect(historyUrl.pathname).toBe('/api/v1/admin/analytics/genai/perguntas')
     expect(Object.fromEntries(historyUrl.searchParams)).toMatchObject({
       periodo_dias: '30', pagina: '2', tamanho_pagina: '25', rota: '/questions/stream',
       provedor: 'Google', modelo: 'flash', status: 'timeout',
+      resultado: 'sem_resultados',
     })
     expect(fetcher.mock.calls[0][0]).toContain('/admin/analytics/genai/resumo?periodo_dias=7')
     expect(fetcher.mock.calls[2][0]).toContain('/admin/analytics/genai/perguntas/req%2Fone')
     expect(fetcher.mock.calls[3][0]).toContain('/minha-conta/genai/perguntas/req%2Fone/detalhes')
+    const lookupUrl = new URL(fetcher.mock.calls[4][0] as string)
+    expect(Object.fromEntries(lookupUrl.searchParams)).toEqual({ periodo_dias: '7', pagina: '1', tamanho_pagina: '5', request_id: 'lookup-id' })
     expect(fetcher.mock.calls.every(([, init]) => (init as RequestInit).headers && ((init as RequestInit).headers as Record<string, string>).Authorization === 'Bearer admin-token')).toBe(true)
   })
 })

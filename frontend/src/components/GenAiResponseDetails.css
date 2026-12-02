@@ -1,4 +1,9 @@
 .genai-own-details { margin-top: 18px; border-top: 1px solid #ffffff20; padding-top: 12px; }
+.genai-own-request-id { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: #adc2b6; font-size: 12px; }
+.genai-own-request-id code { color: #e4f4e7; font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.genai-own-request-id button { min-height: 36px; border: 1px solid #8acb9360; border-radius: 6px; padding: 7px 10px; color: #c8f2ce; background: #14271a; font: inherit; font-weight: 700; cursor: pointer; }
+.genai-own-request-id button:focus-visible { outline: 2px solid #b8ecac; outline-offset: 2px; }
+.genai-own-copy-status { min-height: 1.2em; margin: 0 0 6px; color: #b9dbbf; font-size: 12px; }
 .genai-own-details-trigger {
   display: flex;
   align-items: center;

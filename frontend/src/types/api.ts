@@ -290,8 +290,6 @@ export interface ResumoAnalytics {
   comunidades_em_alta: ComunidadeAnalytics[]
 }
 
-export type StatusPerguntaGenAi = 'sucesso' | 'erro' | 'timeout' | 'cancelada'
-
 export interface ResumoAnalyticsGenAi {
   periodo_dias: 7 | 30 | 90
   metricas: {
@@ -302,6 +300,36 @@ export interface ResumoAnalyticsGenAi {
     sucessos: { quantidade: number; taxa: number | null; base: number }
     sem_falhas?: { quantidade: number; taxa: number | null; base: number } | null
     precisao?: { quantidade: number; taxa: number | null; base: number } | null
+    concordancia_referencia?: {
+      concordantes: number
+      divergentes: number
+      sem_avaliacao: number
+      recuperadas: number
+      base: number
+    }
+    desfechos?: {
+      concluidas_sem_falhas: MetricaDesfechoGenAi
+      concluidas_com_falhas: MetricaDesfechoGenAi
+      sem_resposta: MetricaDesfechoGenAi
+      canceladas: MetricaDesfechoGenAi
+    }
+    pendentes_atrasadas?: { quantidade: number; limite_segundos: number }
+    latencia_usuario?: {
+      primeiro_progresso: LatenciaGenAi
+      resposta_final: LatenciaGenAi
+    }
+    latencia_cache?: {
+      cache: LatenciaComChamadasGenAi
+      processamento: LatenciaComChamadasGenAi
+    }
+    latencia_por_modelo?: Array<{
+      provedor: string
+      modelo: string
+      chamadas: number
+      p50_ms: number | null
+      p95_ms: number | null
+      base: number
+    }>
     cache: { acertos: number; taxa: number | null; base: number }
     custo_estimado: {
       valor: number | null
@@ -318,12 +346,22 @@ export interface ResumoAnalyticsGenAi {
     referencia_paga?: number | null
     chamadas_com_referencia?: number
     respostas_com_tempo?: number
+    chamadas_modelo?: number | null
+    status_chamadas?: Partial<Record<'sucesso' | 'erro' | 'timeout', number>> | null
+    total_periodo?: number
+    concluidas_sem_falhas?: number
+    concluidas_com_falhas?: number
+    sem_resposta?: number
+    canceladas?: number
     moeda: string | null
   }>
   modelos: Array<{
     provedor: string
     modelo: string
     chamadas: number
+    p50_ms: number | null
+    p95_ms: number | null
+    base: number
     falhas_modelo?: number
     referencia_paga?: number | null
     chamadas_com_referencia?: number
@@ -336,7 +374,44 @@ export interface ResumoAnalyticsGenAi {
     tentativas_total: number
     moeda: string | null
   }>
+  comparacao_periodo_anterior?: {
+    periodo_dias: number
+    anterior: { inicio: string; fim: string }
+    metricas: {
+      perguntas: ComparacaoMetricaGenAi
+      sem_resposta: ComparacaoMetricaGenAi
+      falhas: ComparacaoMetricaGenAi
+      latencia_p95_ms?: ComparacaoMetricaGenAi
+      custo_estimado: ComparacaoMetricaGenAi
+    }
+  }
 }
+
+export interface MetricaDesfechoGenAi {
+  quantidade: number
+  taxa: number | null
+  base: number
+}
+
+export interface LatenciaGenAi {
+  p50_ms: number | null
+  p95_ms: number | null
+  base: number
+}
+
+export interface LatenciaComChamadasGenAi extends LatenciaGenAi {
+  chamadas: number
+}
+
+export interface ComparacaoMetricaGenAi {
+  atual: number | null
+  anterior: number | null
+  variacao_absoluta: number | null
+  variacao_percentual: number | null
+}
+
+export type ResultadoPerguntaGenAi = 'com_dados' | 'sem_resultados' | 'pediu_esclarecimento' | 'fora_do_escopo' | 'resposta_de_ajuda' | 'nao_registrado'
+export type StatusPerguntaGenAi = 'sucesso' | 'erro' | 'timeout' | 'cancelada' | 'em_andamento' | 'concluida_sem_falhas' | 'concluida_com_falhas'
 
 export interface PerguntaAnalyticsGenAi {
   request_id: string
@@ -351,6 +426,12 @@ export interface PerguntaAnalyticsGenAi {
   modelos?: string[]
   referencia_paga?: number | null
   chamadas_com_referencia?: number
+  resultado?: ResultadoPerguntaGenAi | ResultadoPerguntaGenAi[]
+  causa?: string | null
+  etapa_falha?: string | null
+  provedor_falho?: string | null
+  em_andamento?: boolean
+  pendente_atrasada?: boolean
   tokens_entrada?: number | null
   tokens_saida?: number | null
   tentativas_com_tokens_entrada?: number | null
@@ -379,6 +460,17 @@ export interface DetalhePerguntaAnalyticsGenAi {
   origem: string | null
   filtros: Record<string, unknown>
   pergunta_referencia?: string | null
+  concordancia_referencia?: 'concordante' | 'divergente' | 'sem_avaliacao'
+  primeiro_progresso_ms?: number | null
+  resposta_final_ms?: number | null
+  causa?: string | null
+  etapa_falha?: string | null
+  provedor_falho?: string | null
+  recebeu_resposta?: boolean | null
+  resultado?: ResultadoPerguntaGenAi | ResultadoPerguntaGenAi[]
+  recuperada?: boolean
+  em_andamento?: boolean
+  pendente_atrasada?: boolean
   etapas: Array<{ nome: string; duracao_ms: number | null; status: string }>
   tentativas: Array<{
     provedor: string
@@ -391,6 +483,8 @@ export interface DetalhePerguntaAnalyticsGenAi {
     moeda: string | null
     codigo_erro: string | null
     fallback: boolean
+    numero_tentativa?: number
+    recuperada?: boolean
   }>
   sql_gerado: string | null
   sql_executado: string | null

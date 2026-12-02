@@ -47,6 +47,33 @@ async def test_history_filters_omit_null_query_parameters() -> None:
 
 
 @pytest.mark.asyncio
+async def test_history_can_lookup_request_id_outside_period_filters() -> None:
+    request_id = "3d2f0f11-9a32-45f0-bbc3-555555555555"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["request_id"] == request_id
+        assert request.url.params["resultado"] == "sem_resultados"
+        assert request.url.params["status"] == "timeout"
+        assert request.headers["X-CineData-Internal-Token"] == "secret"
+        return httpx.Response(200, json={"pagina": 1, "total": 1, "itens": []})
+
+    gateway = GenAiGateway(
+        "http://genai:8000/api/v1",
+        SecretStr("secret"),
+        transport=httpx.MockTransport(handler),
+    )
+    result = await gateway.listar_perguntas(
+        {
+            "request_id": request_id,
+            "periodo_dias": 7,
+            "resultado": "sem_resultados",
+            "status": "timeout",
+        }
+    )
+    assert result["total"] == 1
+
+
+@pytest.mark.asyncio
 async def test_owner_detail_sends_owner_id_only_in_internal_header() -> None:
     request_id = "3d2f0f11-9a32-45f0-bbc3-222222222222"
 

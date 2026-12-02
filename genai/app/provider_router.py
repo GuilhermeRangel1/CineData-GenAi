@@ -13,7 +13,7 @@ import httpx
 from app.agent_models import ModelTurn
 from app.complexity_router import QuestionComplexity
 from app.errors import ProviderTransientError
-from app.observability import current_trace
+from app.observability import current_trace, provider_error_code
 
 logger = logging.getLogger(__name__)
 
@@ -160,7 +160,7 @@ class ProviderRouter:
                         status="timeout"
                         if kind == "transient" and "timeout" in type(exc).__name__.lower()
                         else "erro",
-                        error_code=type(exc).__name__,
+                        error_code=provider_error_code(exc),
                         fallback=attempt_index > 0,
                     )
                 self._failure(name, permanent=kind == "credentials")

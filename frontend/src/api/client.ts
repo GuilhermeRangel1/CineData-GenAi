@@ -215,6 +215,9 @@ export function obterPerguntasAnalyticsGenAi(
     status?: string
     cache?: string
     status_chamada?: string
+    resultado?: string
+    avaliacao?: string
+    request_id?: string
   },
   signal?: AbortSignal,
 ): Promise<PaginaPerguntasAnalyticsGenAi> {
@@ -223,7 +226,7 @@ export function obterPerguntasAnalyticsGenAi(
     pagina: String(parametros.pagina),
     tamanho_pagina: String(parametros.tamanhoPagina ?? 25),
   })
-  for (const chave of ['rota', 'provedor', 'modelo', 'status', 'cache', 'status_chamada'] as const) {
+  for (const chave of ['rota', 'provedor', 'modelo', 'status', 'cache', 'status_chamada', 'resultado', 'avaliacao', 'request_id'] as const) {
     const valor = parametros[chave]?.trim()
     if (valor) consulta.set(chave, valor)
   }

@@ -1,12 +1,12 @@
 """Durable storage, aggregation, redaction and owner isolation tests."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.observability import QuestionTrace, TelemetryStore, sanitize_sql
 
 
 def _period() -> tuple[str, str]:
-    today = date.today()
+    today = datetime.now(UTC).date()
     start = datetime.combine(today - timedelta(days=6), datetime.min.time(), UTC).isoformat(
         timespec="milliseconds"
     )

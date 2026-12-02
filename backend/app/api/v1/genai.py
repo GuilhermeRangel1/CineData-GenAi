@@ -50,10 +50,17 @@ async def listar_perguntas_genai(
     provedor: Annotated[str | None, Query(max_length=80)] = None,
     modelo: Annotated[str | None, Query(max_length=160)] = None,
     status: Literal[
-        "sucesso", "concluida_sem_falhas", "concluida_com_falhas", "erro", "timeout", "cancelada"
+        "sucesso", "concluida_sem_falhas", "concluida_com_falhas", "erro", "timeout",
+        "cancelada", "sem_resposta"
     ] | None = None,
     cache: Literal["sim", "nao"] | None = None,
-    status_chamada: Literal["sucesso", "erro", "timeout"] | None = None,
+    status_chamada: Literal["sucesso", "erro", "timeout", "falha"] | None = None,
+    resultado: Literal[
+        "com_dados", "sem_resultados", "pediu_esclarecimento", "fora_do_escopo",
+        "resposta_de_ajuda", "nao_registrado",
+    ] | None = None,
+    avaliacao: Literal["avaliada", "divergente", "sem_avaliacao"] | None = None,
+    request_id: UUID | None = None,
     pagina: Annotated[int, Query(ge=1)] = 1,
     tamanho_pagina: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> HistoricoGenAi:
@@ -66,6 +73,9 @@ async def listar_perguntas_genai(
             "status": status,
             "cache": cache,
             "status_chamada": status_chamada,
+            "resultado": resultado,
+            "avaliacao": avaliacao,
+            "request_id": str(request_id) if request_id else None,
             "pagina": pagina,
             "tamanho_pagina": tamanho_pagina,
         }

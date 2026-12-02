@@ -85,54 +85,54 @@ O administrador deve conseguir identificar quem ficou sem resposta e em que etap
 
 ### 1. Mostrar o impacto das falhas no resumo
 
-- [ ] Separar **Concluídas sem falhas**, **Concluídas com falhas**, **Sem resposta por erro ou timeout** e **Canceladas**; exibir contagem, percentual e total do período.
-- [ ] Abrir o histórico filtrado ao clicar em um indicador. Preservar o período e permitir limpar o filtro.
-- [ ] Mostrar os desfechos por dia e conferir que múltiplas falhas da mesma pergunta contam uma vez no resumo e individualmente no uso por modelo.
+- [x] Separar **Concluídas sem falhas**, **Concluídas com falhas**, **Sem resposta por erro ou timeout** e **Canceladas**; exibir contagem, percentual e total do período.
+- [x] Abrir o histórico filtrado ao clicar em um indicador. Preservar o período e permitir limpar o filtro.
+- [x] Mostrar os desfechos por dia e conferir que múltiplas falhas da mesma pergunta contam uma vez no resumo e individualmente no uso por modelo.
 
 **Pronto quando** o administrador distingue perguntas que receberam resposta após uma falha das que ficaram sem resposta.
 
 ### 2. Explicar onde a consulta falhou
 
-- [ ] Resumir no detalhe a causa, a etapa, o provedor e se a pessoa recebeu resposta. Traduzir timeout, limite de chamadas e indisponibilidade; usar **Motivo não registrado** quando necessário.
-- [ ] Indicar nova tentativa, troca de modelo ou recuperação pela referência quando registrada. Ordenar chamadas cronologicamente e manter código técnico e SQL disponíveis.
-- [ ] Tornar a contagem de falhas em **Uso por modelo** um atalho para o histórico filtrado.
+- [x] Resumir no detalhe a causa, a etapa, o provedor e se a pessoa recebeu resposta. Traduzir timeout, limite de chamadas e indisponibilidade; usar **Motivo não registrado** quando necessário.
+- [x] Indicar nova tentativa, troca de modelo ou recuperação pela referência quando registrada. Ordenar chamadas cronologicamente e manter código técnico e SQL disponíveis.
+- [x] Tornar a contagem de falhas em **Uso por modelo** um atalho para o histórico filtrado.
 
 **Pronto quando** um timeout recuperado pode ser explicado pela interface, com causa, etapa e desfecho.
 
 ### 3. Encontrar uma consulta a partir de um relato
 
-- [ ] Adicionar **Copiar ID da resposta** no chat e busca por ID no histórico, com acesso direto ao detalhe.
-- [ ] Definir o comportamento para ID fora do período, filtros ativos e registro expirado. Sinalizar consultas em andamento além do tempo esperado separadamente de timeouts confirmados.
-- [ ] Validar busca e detalhe administrativo pelo perfil admin e acesso aos detalhes próprios pela conta.
+- [x] Adicionar **Copiar ID da resposta** no chat para administradores e busca por ID no histórico, com acesso direto ao detalhe.
+- [x] Definir o comportamento para ID fora do período, filtros ativos e registro expirado. Sinalizar consultas em andamento além do tempo esperado separadamente de timeouts confirmados.
+- [x] Validar busca e detalhe administrativo pelo perfil admin e acesso aos detalhes próprios pela conta.
 
 **Pronto quando** o ID copiado do chat leva ao registro em uma busca.
 
 ### 4. Entender a lentidão percebida pela pessoa
 
-- [ ] Medir tempo até o primeiro progresso visível e até a resposta final no streaming. Mostrar mediana, p95, amostra e desfechos incluídos.
-- [ ] Comparar cache com processamento e mostrar latência por provedor e modelo com volume de chamadas.
-- [ ] Exibir dias sem medições como lacunas e tempos ausentes como indisponíveis.
+- [x] Medir tempo até o primeiro progresso visível e até a resposta final no streaming. Mostrar mediana, p95, amostra e desfechos incluídos.
+- [x] Comparar cache com processamento e mostrar latência por provedor e modelo com volume de chamadas.
+- [x] Exibir dias sem medições como lacunas e tempos ausentes como indisponíveis.
 
 **Pronto quando** o administrador distingue a espera pelo primeiro progresso da demora no modelo ou no banco.
 
 ### 5. Medir desfecho e qualidade da resposta
 
-- [ ] Registrar, mostrar e filtrar **Com dados**, **Sem resultados**, **Pediu esclarecimento**, **Fora do escopo** e **Resposta de ajuda**; usar **Não registrado** quando o dado estiver ausente.
-- [ ] Renomear **Precisão verificada** para **Concordância com a referência** e mostrar cobertura por pergunta. Indicar concordância, divergência, ausência de avaliação e recuperação pela referência no detalhe.
-- [ ] Avaliar uma amostra autorizada quanto à clareza, resposta direta, completude e coerência com os dados. Definir acesso e retenção antes de levar a avaliação textual ao painel.
+- [x] Registrar, mostrar e filtrar **Com dados**, **Sem resultados**, **Pediu esclarecimento**, **Fora do escopo** e **Resposta de ajuda**; usar **Não registrado** quando o dado estiver ausente.
+- [x] Renomear **Precisão verificada** para **Concordância com a referência** e mostrar cobertura por pergunta. Indicar concordância, divergência, ausência de avaliação e recuperação pela referência no detalhe.
+- [x] Avaliar uma amostra autorizada quanto à clareza, resposta direta, completude e coerência com os dados. O [roteiro de revisão](chatbot-review.md) registra a avaliação inicial com exemplos sintéticos e as condições de acesso e retenção para uma futura revisão de respostas reais.
 
 **Pronto quando** a interface distingue processamento concluído, dados conferidos e qualidade da explicação.
 
 ### 6. Dar contexto ao custo e às tendências
 
-- [ ] Mostrar total e cobertura da estimativa no card. Distinguir ausência de chamadas, estimativa indisponível e valor zero. Explicar que a cobrança é conferida no provedor.
-- [ ] Comparar volume, falhas, latência e estimativa com o período anterior de mesma duração. Mostrar contagens e denominadores junto das taxas e sinalizar amostra insuficiente.
+- [x] Mostrar total e cobertura da estimativa no card. Distinguir ausência de chamadas, estimativa indisponível e valor zero. Explicar que a cobrança é conferida no provedor.
+- [x] Comparar volume, falhas, latência e estimativa com o período anterior de mesma duração. Mostrar contagens e denominadores junto das taxas e sinalizar amostra insuficiente.
 
 **Pronto quando** o administrador entende se aumentou o volume ou a taxa de falhas e qual parcela das chamadas entrou na estimativa.
 
 ### 7. Validar o fluxo como administrador
 
-- [ ] Cobrir resposta normal, cache, timeout recuperado, erro final, timeout final, cancelamento, resposta sem resultados e custo indisponível.
-- [ ] Conferir consistência entre resumo, gráfico, uso por modelo, histórico filtrado e detalhe.
-- [ ] Testar desktop, celular e teclado, inclusive filtros, **Ver mais**, **Ver menos** e diálogo. Exercitar carregamento, período vazio, filtros sem resultados e erro temporário.
+- [x] Cobrir resposta normal, cache, timeout recuperado, erro final, timeout final, cancelamento, resposta sem resultados e custo indisponível.
+- [x] Conferir consistência entre resumo, gráfico, uso por modelo, histórico filtrado e detalhe.
+- [x] Testar desktop, celular e teclado, inclusive filtros, **Ver mais**, **Ver menos** e diálogo. Exercitar carregamento, período vazio, filtros sem resultados e erro temporário.
 - [ ] Pedir a uma pessoa que desconhece a implementação para identificar pela interface se alguém ficou sem resposta, qual provedor falhou e em qual etapa.

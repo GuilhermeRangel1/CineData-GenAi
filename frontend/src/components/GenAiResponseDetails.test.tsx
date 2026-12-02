@@ -20,6 +20,8 @@ it('loads owner-scoped response details and keeps SQL collapsed until requested'
   })
   const user = userEvent.setup()
   render(<GenAiResponseDetails requestId="own-request-1" />)
+  expect(screen.queryByRole('button', { name: 'Copiar ID da resposta' })).not.toBeInTheDocument()
+  expect(screen.queryByText('own-request-1')).not.toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Detalhes da resposta' }))
   expect(await screen.findByText('940 ms')).toBeInTheDocument()
@@ -40,4 +42,16 @@ it('shows a safe not-found state for unavailable owner-scoped details', async ()
   render(<GenAiResponseDetails requestId="not-owned" />)
   await user.click(screen.getByRole('button', { name: 'Detalhes da resposta' }))
   expect(await screen.findByText('Os detalhes desta resposta não estão disponíveis.')).toBeInTheDocument()
+})
+
+it('copies the response ID so an administrator can search the history', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  const user = userEvent.setup()
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText } })
+  render(<GenAiResponseDetails requestId="request-id-to-copy" isAdmin />)
+
+  await user.click(screen.getByRole('button', { name: 'Copiar ID da resposta' }))
+
+  expect(writeText).toHaveBeenCalledWith('request-id-to-copy')
+  expect(await screen.findByText('ID copiado. Cole na busca do histórico administrativo.')).toBeInTheDocument()
 })
