@@ -13,6 +13,30 @@ function stubFetchWithCapabilities(fetcher: (input: RequestInfo | URL, init?: Re
 }
 
 describe('ChatbotHub GenAI', () => {
+  it('preserva o rascunho e a consulta em andamento ao trocar a aparência', async () => {
+    let responder!: (response: Response) => void
+    const fetcher = vi.fn(() => new Promise<Response>((resolve) => { responder = resolve }))
+    stubFetchWithCapabilities(fetcher)
+    const user = userEvent.setup()
+    render(<ChatbotHub />)
+    const campo = screen.getByRole('textbox', { name: 'Escreva sua mensagem' })
+
+    await user.type(campo, 'Como funciona o CineData?')
+    await user.click(screen.getByRole('button', { name: 'Usar interface Clássica' }))
+    expect(campo).toHaveValue('Como funciona o CineData?')
+    expect(screen.getByRole('main')).toHaveClass('chatbot-page--classic')
+    await user.click(screen.getByRole('button', { name: 'Enviar mensagem' }))
+    await user.click(screen.getByRole('button', { name: 'Usar interface Conversa' }))
+
+    await act(async () => responder(new Response(JSON.stringify({
+      status: 'success', answer: 'Explore o catálogo de filmes.', rows: [],
+      metadata: { source: 'platform', columns: [], row_count: 0, truncated: false, tool_calls: 0 },
+    }))))
+    expect(screen.getByText('Explore o catálogo de filmes.')).toBeInTheDocument()
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('main')).not.toHaveClass('chatbot-page--classic')
+  })
+
   it('permite tentar novamente quando todos os provedores estão indisponíveis', async () => {
     stubFetchWithCapabilities(() => Promise.resolve(new Response(JSON.stringify({
       status: 'error', error: {
@@ -112,7 +136,6 @@ describe('ChatbotHub GenAI', () => {
     await user.click(screen.getByRole('button', { name: 'Enviar mensagem' }))
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Informe o período.'))
-    expect(screen.getByRole('status')).toHaveTextContent('Vamos tentar de novo?')
     expect(screen.getByLabelText('Escreva sua mensagem')).toBeEnabled()
   })
 
@@ -150,36 +173,23 @@ describe('ChatbotHub GenAI', () => {
     const input = screen.getByLabelText('Escreva sua mensagem')
 
     await user.type(input, 'Filmes')
-    expect(screen.getByRole('status')).toHaveTextContent('Pode escrever.')
     await user.keyboard('{Shift>}{Enter}{/Shift}por gênero')
     expect(input).toHaveValue('Filmes\npor gênero')
     expect(fetcher).not.toHaveBeenCalled()
     await user.keyboard('{Enter}{Enter}')
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(input).toBeDisabled()
-    expect(screen.getByRole('status')).toHaveTextContent('Vou consultar os dados')
+    expect(screen.getByText('Entendendo sua pergunta…')).toBeInTheDocument()
     expect(screen.getByLabelText('Chatbot está respondendo')).toBeInTheDocument()
 
     await act(async () => responder(new Response(JSON.stringify({
       status: 'success', answer: 'Nenhum resultado.', rows: [],
       metadata: { columns: [], row_count: 0, truncated: false, tool_calls: 1 },
     }))))
-    expect(screen.getByRole('status')).toHaveTextContent('Prontinho!')
     expect(screen.queryByLabelText('Chatbot está respondendo')).not.toBeInTheDocument()
     expect(screen.getByText('Nenhum resultado.')).toBeInTheDocument()
     expect(input).toBeEnabled()
     expect(input).toHaveFocus()
-  })
-
-  it('permite acenar para o robô sem consultar o provedor', async () => {
-    const fetcher = vi.fn()
-    stubFetchWithCapabilities(fetcher)
-    const user = userEvent.setup()
-    render(<ChatbotHub />)
-    await user.click(screen.getByRole('button', { name: 'Acenar para o robô' }))
-    expect(screen.getByRole('status')).toHaveTextContent('Oii!')
-    expect(screen.getByRole('main')).toHaveClass('chatbot-motion-on')
-    expect(fetcher).not.toHaveBeenCalled()
   })
 
   it('envia somente o resumo semântico das respostas anteriores e permite iniciar outra conversa', async () => {
@@ -209,8 +219,9 @@ describe('ChatbotHub GenAI', () => {
       context: [{ question: 'Qual é a nota IMDb média por ano?', metric: 'nota IMDb média por ano', unit: 'pontos IMDb', period: 'todo o Gold disponível', population: 'filmes válidos' }],
       conversation_id: expect.any(String),
     })
-    await user.click(screen.getByRole('button', { name: 'Criar nova conversa' }))
-    expect(screen.getByText('O que vamos descobrir?')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Criar nova conversa' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Nova conversa' }))
+    await user.click(screen.getByRole('button', { name: 'Descartar' }))
+    expect(screen.getByRole('heading', { name: 'O que você quer descobrir sobre filmes?' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Nova conversa' })).toBeInTheDocument()
   })
 })

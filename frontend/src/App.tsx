@@ -20,6 +20,7 @@ import './App.css'
 
 function App() {
   const [page, setPage] = useState<'home' | 'lists' | 'friends' | 'communities' | 'analytics' | 'taste-map' | 'chatbot'>('home')
+  const [chatbotVisitado, setChatbotVisitado] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [genre, setGenre] = useState('')
   const [catalogVersion, setCatalogVersion] = useState(0)
@@ -88,7 +89,10 @@ function App() {
           <button type="button" aria-current={page === 'lists' ? 'page' : undefined} onClick={showLists}>Minhas listas</button>
           <button type="button" aria-current={page === 'friends' ? 'page' : undefined} onClick={() => setPage('friends')}>Amigos</button>
           <button type="button" aria-current={page === 'communities' ? 'page' : undefined} onClick={() => setPage('communities')}>Comunidades</button>
-          <button type="button" aria-current={page === 'chatbot' ? 'page' : undefined} onClick={() => setPage('chatbot')}>Chatbot</button>
+          <button type="button" aria-current={page === 'chatbot' ? 'page' : undefined} onClick={() => {
+            setChatbotVisitado(true)
+            setPage('chatbot')
+          }}>Chatbot</button>
           {session && <button type="button" aria-current={page === 'taste-map' ? 'page' : undefined} onPointerEnter={anteciparMapaGostos} onFocus={anteciparMapaGostos} onClick={() => setPage('taste-map')}>Mapa de gostos</button>}
           {session?.usuario.role === 'admin' && <button type="button" aria-current={page === 'analytics' ? 'page' : undefined} onClick={() => setPage('analytics')}>Analytics</button>}
         </nav>
@@ -182,9 +186,7 @@ function App() {
           onLoginRequested={() => setAuthMode('login')}
           onOpenMovie={setSelected}
         />
-      ) : page === 'chatbot' ? (
-        <ChatbotHub isAdmin={session?.usuario.role === 'admin'} isAuthenticated={Boolean(session)} />
-      ) : page === 'analytics' ? (
+      ) : page === 'chatbot' ? null : page === 'analytics' ? (
         <AnalyticsDashboard onOpenMovie={setSelected} isAdmin={session?.usuario.role === 'admin'} />
       ) : page === 'taste-map' ? (
         <TasteMap onOpenMovie={setSelected} revision={revision} />
@@ -197,6 +199,12 @@ function App() {
             onOpenMovie={setSelected}
           />
         </main>
+      )}
+      {chatbotVisitado && (
+        <div hidden={page !== 'chatbot'}>
+          <ChatbotHub key={session?.usuario.id ?? 'visitante'} isAdmin={session?.usuario.role === 'admin'}
+            isAuthenticated={Boolean(session)} visible={page === 'chatbot'} />
+        </div>
       )}
       <footer className="footer">
         <a className="footer-brand" href="#inicio" onClick={showHome}>

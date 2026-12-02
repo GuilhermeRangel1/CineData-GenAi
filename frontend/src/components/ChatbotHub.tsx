@@ -11,18 +11,35 @@ import {
   renomearConversa,
 } from '../api/client'
 import type { ContextoConversaGenAi, ConversaResumo, MensagemConversa, RespostaGenAi } from '../types/api'
-import { ChatbotRobot, type RobotMood } from './ChatbotRobot'
-import { baixarResultadoCsv } from './chatbotExport'
-import { ChatbotResultChart, temGraficoDeResultado } from './ChatbotResultChart'
-import { GenAiResponseDetails } from './GenAiResponseDetails'
-import { colunasVisiveis, formatarCelula, observacaoResultado, rotuloColuna, textoParaExibicao, tituloResultado } from './chatbotPresentation'
+import { obterTokenSessao } from '../auth/session'
+import { ChatbotAnswer } from './ChatbotAnswer'
+import { Dialog } from './Dialog'
+import { ChatbotClassicCompanion, ChatbotClassicHeader } from './ChatbotClassic'
+import { textoParaExibicao } from './chatbotPresentation'
 import './ChatbotHub.css'
+import './ChatbotControls.css'
 
 const SUGESTOES = [
   'Quais são os 10 filmes com maior receita em BRL?',
   'Qual é o lucro médio em BRL por gênero?',
   'Qual é a nota IMDb média por ano de lançamento?',
 ]
+const MEDIA_HISTORICO_SOBREPOSTO = '(max-width: 850px)'
+const CHAVE_APARENCIA = 'cinedata.chatbot.aparencia'
+type AparenciaChatbot = 'conversa' | 'classica'
+type DialogoConversa =
+  | { tipo: 'excluir'; conversa: ConversaResumo }
+  | { tipo: 'renomear'; conversa: ConversaResumo; titulo: string }
+  | { tipo: 'descartar'; acao: 'nova' | 'sair' | 'salvamento' }
+  | { tipo: 'descartar'; acao: 'abrir'; id: string }
+type SalvamentoPendente = {
+  operacaoId: string
+  id: string | null
+  idLocal: string
+  token: string | null
+  pergunta: string
+  resposta: RespostaGenAi
+}
 const AJUDA_SUGESTOES = [
   {
     titulo: 'Explorar o CineData',
@@ -126,15 +143,6 @@ const AJUDA_SUGESTOES = [
 const CONTEXTO_DAS_SUGESTOES: Readonly<Record<string, string | null | undefined>> = {
   "Quem assina a direção desse aí?": null,
 }
-const FALAS: Record<RobotMood, string> = {
-  idle: 'Tenho um universo de filmes para explorar com você.',
-  listening: 'Pode escrever. Estou de olho na sua pergunta!',
-  thinking: 'Um instante. Vou consultar os dados para você.',
-  happy: 'Prontinho! Olha o que encontrei para você.',
-  error: 'Vamos tentar de novo? Estou por aqui.',
-  waving: 'Oii! Que bom ter você por aqui.',
-}
-
 type MensagemAssistente = MensagemConversa & { resposta?: RespostaGenAi }
 
 function contextoDaConversa(mensagens: MensagemAssistente[]): ContextoConversaGenAi[] {
@@ -154,7 +162,29 @@ function contextoDaConversa(mensagens: MensagemAssistente[]): ContextoConversaGe
 }
 
 function criarIdConversa() {
-  return globalThis.crypto?.randomUUID?.() ?? `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  if (globalThis.crypto.randomUUID) return globalThis.crypto.randomUUID()
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
+
+function PanelIcon() {
+  return <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2" /><path d="M7.5 4v12" /></svg>
+}
+
+function AppearanceIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+      <path d="M3 9h18M7 13h3m-3 3h7" />
+    </svg>
+  )
+}
+
+function TemporaryIcon() {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 10l1.5-4.5a1 1 0 0 1 1.3-.6L12 6l3.2-1.1a1 1 0 0 1 1.3.6L18 10M3 10.5h18M10 16.5h4" /><circle cx="7.5" cy="16.5" r="2.5" /><circle cx="16.5" cy="16.5" r="2.5" /></svg>
 }
 
 function SendIcon() {
@@ -165,7 +195,20 @@ function SendIcon() {
   )
 }
 
-export function ChatbotHub({ isAdmin = false, isAuthenticated = false, onSessionExpired }: { isAdmin?: boolean; isAuthenticated?: boolean; onSessionExpired?: () => void }) {
+export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible = true, onSessionExpired }: {
+  isAdmin?: boolean
+  isAuthenticated?: boolean
+  visible?: boolean
+  onSessionExpired?: () => void
+}) {
+  const [aparencia, setAparencia] = useState<AparenciaChatbot>(() => {
+    try {
+      return window.localStorage.getItem(CHAVE_APARENCIA) === 'classica' ? 'classica' : 'conversa'
+    } catch {
+      return 'conversa'
+    }
+  })
+  const classica = aparencia === 'classica'
   const [mensagens, setMensagens] = useState<MensagemAssistente[]>([])
   const ultimaPerguntaRespondida = contextoDaConversa(mensagens).at(-1)?.question
   const [texto, setTexto] = useState('')
@@ -173,23 +216,56 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, onSession
   const [perguntaFalhou, setPerguntaFalhou] = useState('')
   const [carregando, setCarregando] = useState(false)
   const [progresso, setProgresso] = useState('')
-  const [focado, setFocado] = useState(false)
   const [ajudaAberta, setAjudaAberta] = useState(false)
-  const [gesto, setGesto] = useState<'happy' | 'waving' | null>(null)
+  const [edicao, setEdicao] = useState<{ id: string; titulo: string; erro?: string } | null>(null)
+  const [salvandoTitulo, setSalvandoTitulo] = useState(false)
+  const [dialogo, setDialogo] = useState<DialogoConversa | null>(null)
+  const dialogoAberto = dialogo !== null
+  const [erroDialogo, setErroDialogo] = useState('')
+  const [excluindo, setExcluindo] = useState(false)
+  const formularioEdicao = useRef<HTMLFormElement>(null)
+  const editandoTitulo = edicao !== null
+
+  useEffect(() => {
+    if (!editandoTitulo || salvandoTitulo) return
+    function cancelarAoClicarFora(event: PointerEvent) {
+      if (event.target instanceof Node && !formularioEdicao.current?.contains(event.target)) setEdicao(null)
+    }
+    document.addEventListener('pointerdown', cancelarAoClicarFora)
+    return () => document.removeEventListener('pointerdown', cancelarAoClicarFora)
+  }, [editandoTitulo, salvandoTitulo])
+
+  function cancelarEdicao() {
+    const linha = formularioEdicao.current?.closest('li')
+    setEdicao(null)
+    window.requestAnimationFrame(() => linha?.querySelector<HTMLButtonElement>('.chatbot-history-more')?.focus({ preventScroll: true }))
+  }
+  const [historicoAberto, setHistoricoAberto] = useState(() => window.matchMedia?.('(min-width: 851px)').matches ?? false)
+  const [historicoSobreposto, setHistoricoSobreposto] = useState(
+    () => window.matchMedia?.(MEDIA_HISTORICO_SOBREPOSTO).matches ?? false,
+  )
   const [conversasSalvas, setConversasSalvas] = useState<ConversaResumo[]>([])
+  const revisaoHistorico = useRef(0)
   const [conversaAtiva, setConversaAtiva] = useState<string | null>(null)
   const [tituloConversaAtiva, setTituloConversaAtiva] = useState('')
   const [modoTemporario, setModoTemporario] = useState(!isAuthenticated)
   const [carregandoHistorico, setCarregandoHistorico] = useState(false)
   const [abrindoConversa, setAbrindoConversa] = useState(false)
   const [erroHistorico, setErroHistorico] = useState('')
+  const [salvamentoPendente, setSalvamentoPendente] = useState<SalvamentoPendente | null>(null)
+  const [repetindoSalvamento, setRepetindoSalvamento] = useState(false)
   const [versaoHistorico, setVersaoHistorico] = useState(0)
   const [analiseDisponivel, setAnaliseDisponivel] = useState<boolean | null>(null)
   const conversa = useRef<HTMLDivElement>(null)
+  const acompanharConversa = useRef(true)
+  const [mostrarIrAoFim, setMostrarIrAoFim] = useState(false)
   const entrada = useRef<HTMLTextAreaElement>(null)
   const botaoAjuda = useRef<HTMLButtonElement>(null)
+  const botaoHistorico = useRef<HTMLButtonElement>(null)
+  const painelHistorico = useRef<HTMLElement>(null)
+  const devolverFocoHistorico = useRef(false)
+  const paginaChatbot = useRef<HTMLElement>(null)
   const idConversa = useRef(criarIdConversa())
-  const estado: RobotMood = carregando ? 'thinking' : gesto ?? (erro ? 'error' : focado || texto ? 'listening' : 'idle')
 
   useEffect(() => {
     let active = true
@@ -215,43 +291,165 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, onSession
 
   useEffect(() => {
     if (!isAuthenticated) return
-    let active = true
+    const controller = new AbortController()
     setCarregandoHistorico(true)
     setErroHistorico('')
-    void listarConversas().then((items) => {
-      if (active) setConversasSalvas(items)
-    }).catch(() => {
-      if (active) setErroHistorico('Não foi possível carregar suas conversas.')
-    }).finally(() => {
-      if (active) setCarregandoHistorico(false)
-    })
-    return () => { active = false }
+    async function carregarHistorico() {
+      try {
+        while (!controller.signal.aborted) {
+          const revisao = revisaoHistorico.current
+          const items = await listarConversas(controller.signal)
+          if (controller.signal.aborted) return
+          if (revisao !== revisaoHistorico.current) continue
+          setConversasSalvas(items)
+          return
+        }
+      } catch {
+        if (!controller.signal.aborted) setErroHistorico('Não foi possível carregar suas conversas.')
+      } finally {
+        if (!controller.signal.aborted) setCarregandoHistorico(false)
+      }
+    }
+    void carregarHistorico()
+    return () => controller.abort()
   }, [isAuthenticated, versaoHistorico])
 
   useEffect(() => {
     const painel = conversa.current
-    if (!painel) return
-    painel.scrollTop = painel.scrollHeight
-  }, [mensagens, carregando])
+    if (painel && acompanharConversa.current) painel.scrollTop = painel.scrollHeight
+  }, [mensagens, carregando, progresso, erro, abrindoConversa, visible])
 
   useEffect(() => {
-    if (!gesto) return
-    const timer = window.setTimeout(() => setGesto(null), 3200)
-    return () => window.clearTimeout(timer)
-  }, [gesto])
+    const campo = entrada.current
+    if (!campo) return
+    campo.style.height = ''
+    if (texto) campo.style.height = `${Math.min(campo.scrollHeight, 160)}px`
+  }, [texto, visible])
+
+  function irAoFim() {
+    acompanharConversa.current = true
+    setMostrarIrAoFim(false)
+    const painel = conversa.current
+    if (painel) painel.scrollTop = painel.scrollHeight
+  }
+
+  useEffect(() => {
+    if (!visible) return
+    if (!historicoAberto) {
+      if (devolverFocoHistorico.current) {
+        devolverFocoHistorico.current = false
+        botaoHistorico.current?.focus()
+      }
+      return
+    }
+    if (classica || dialogoAberto) return
+    if (historicoSobreposto) painelHistorico.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    function fecharHistorico(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || (event.target instanceof Element && event.target.closest('[popover]'))) return
+      if (event.defaultPrevented) return
+      fecharPainelHistorico()
+    }
+    document.addEventListener('keydown', fecharHistorico)
+    return () => document.removeEventListener('keydown', fecharHistorico)
+  }, [classica, dialogoAberto, historicoAberto, historicoSobreposto, visible])
+
+  useEffect(() => {
+    const media = window.matchMedia?.(MEDIA_HISTORICO_SOBREPOSTO)
+    if (!media) return
+    const atualizar = (event: MediaQueryListEvent) => setHistoricoSobreposto(event.matches)
+    media.addEventListener('change', atualizar)
+    return () => media.removeEventListener('change', atualizar)
+  }, [])
+
+  useEffect(() => {
+    const pagina = paginaChatbot.current
+    const viewport = window.visualViewport
+    if (!pagina || !viewport) return
+    const atualizarAltura = () => pagina.style.setProperty('--chat-visible-height', `${viewport.height}px`)
+    atualizarAltura()
+    viewport.addEventListener('resize', atualizarAltura)
+    return () => viewport.removeEventListener('resize', atualizarAltura)
+  }, [])
+
+  function fecharPainelHistorico() {
+    devolverFocoHistorico.current = true
+    setHistoricoAberto(false)
+  }
+
+  function manterFocoNoHistorico(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.key !== 'Tab' || !historicoSobreposto) return
+    const botoes = [...(painelHistorico.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), summary') ?? [])]
+      .filter((elemento) => elemento.getClientRects().length > 0)
+    const primeiro = botoes[0]
+    const ultimo = botoes[botoes.length - 1]
+    if (!primeiro || !ultimo) return
+    if (event.shiftKey && document.activeElement === primeiro) {
+      event.preventDefault()
+      ultimo.focus()
+    } else if (!event.shiftKey && document.activeElement === ultimo) {
+      event.preventDefault()
+      primeiro.focus()
+    }
+  }
+
+  async function salvarResposta(pendente: SalvamentoPendente, repeticao = false) {
+    if (pendente.token !== obterTokenSessao()) return
+    const idLocalAtual = idConversa.current
+    let { id } = pendente
+    try {
+      if (!id) {
+        const criada = await criarConversa(pendente.pergunta.slice(0, 120), pendente.operacaoId)
+        id = criada.id
+        if (pendente.token !== obterTokenSessao()) return
+        if (idConversa.current === pendente.idLocal) {
+          setConversaAtiva(id)
+          setTituloConversaAtiva(criada.titulo)
+        }
+      }
+      const atualizada = await anexarMensagensConversa(id, [
+        { role: 'user', content: pendente.pergunta },
+        { role: 'assistant', content: pendente.resposta.answer, response_data: pendente.resposta },
+      ], pendente.operacaoId)
+      if (pendente.token !== obterTokenSessao()) return
+      if (repeticao && conversaAtiva === id && idLocalAtual !== pendente.idLocal && idConversa.current === idLocalAtual) {
+        setMensagens(atualizada.mensagens.map(({ role, content, response_data }) => ({
+          role, conteudo: content, resposta: response_data ?? undefined,
+        })))
+      }
+      const { titulo, created_at, updated_at } = atualizada
+      revisaoHistorico.current += 1
+      setConversasSalvas((atuais) => [{ id: atualizada.id, titulo, created_at, updated_at }, ...atuais.filter((conversa) => conversa.id !== atualizada.id)])
+      setSalvamentoPendente(null)
+    } catch {
+      if (pendente.token === obterTokenSessao()) setSalvamentoPendente({ ...pendente, id })
+    }
+  }
+
+  async function repetirSalvamento() {
+    if (!salvamentoPendente || repetindoSalvamento || abrindoConversa) return
+    setRepetindoSalvamento(true)
+    try {
+      await salvarResposta(salvamentoPendente, true)
+    } finally {
+      setRepetindoSalvamento(false)
+    }
+  }
 
   async function enviar(mensagem = texto, adicionarAoHistorico = true) {
     const conteudo = mensagem.trim()
-    if (!conteudo || carregando) return
+    if (!conteudo || carregando || abrindoConversa || salvamentoPendente) return
+    const token = obterTokenSessao()
+    const idLocal = idConversa.current
+    irAoFim()
 
     if (adicionarAoHistorico) {
       const mensagemUsuario: MensagemConversa = { role: 'user', conteudo }
       setMensagens((atuais) => [...atuais, mensagemUsuario])
     }
-    setTexto('')
+    if (adicionarAoHistorico) setTexto('')
     setErro('')
+    setPerguntaFalhou('')
     setAjudaAberta(false)
-    setGesto(null)
     setProgresso('Entendendo sua pergunta…')
     setCarregando(true)
 
@@ -263,29 +461,9 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, onSession
         (etapa) => setProgresso(etapa.message),
       )
       setMensagens((atuais) => [...atuais, { role: 'assistant', conteudo: resposta.answer, resposta }])
-      setGesto('happy')
       setPerguntaFalhou('')
       if (isAuthenticated && !modoTemporario) {
-        let id = conversaAtiva
-        try {
-          if (!id) {
-            const conversaCriada = await criarConversa(conteudo.slice(0, 120))
-            id = conversaCriada.id
-            setConversaAtiva(id)
-            setTituloConversaAtiva(conversaCriada.titulo)
-          }
-          const conversaAtualizada = await anexarMensagensConversa(id, [
-            { role: 'user', content: conteudo },
-            { role: 'assistant', content: resposta.answer, response_data: resposta },
-          ])
-          setConversasSalvas((atuais) => [
-            { id: conversaAtualizada.id, titulo: conversaAtualizada.titulo, created_at: conversaAtualizada.created_at, updated_at: conversaAtualizada.updated_at },
-            ...atuais.filter((conversa) => conversa.id !== conversaAtualizada.id),
-          ])
-          setErroHistorico('')
-        } catch {
-          setErroHistorico('A resposta foi exibida, mas não pôde ser salva no histórico.')
-        }
+        await salvarResposta({ operacaoId: criarIdConversa(), id: conversaAtiva, idLocal, token, pergunta: conteudo, resposta })
       }
     } catch (falha) {
       if (falha instanceof ErroDaApi && falha.status === 401) {
@@ -322,123 +500,245 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, onSession
     void enviar()
   }
 
-  function limparConversa() {
+  function limparConversa(focarEntrada = true) {
     if (carregando) return
+    irAoFim()
     setMensagens([])
     setTexto('')
     setErro('')
     setPerguntaFalhou('')
     setAjudaAberta(false)
-    setGesto(null)
     idConversa.current = criarIdConversa()
-    entrada.current?.focus({ preventScroll: true })
+    if (focarEntrada) entrada.current?.focus({ preventScroll: true })
   }
 
-  function iniciarConversa(temporaria: boolean) {
-    if (carregando) return
-    limparConversa()
+  function iniciarConversa(temporaria: boolean, focarEntrada = true) {
+    if (carregando || abrindoConversa) return
+    limparConversa(focarEntrada)
     setConversaAtiva(null)
     setTituloConversaAtiva('')
     setModoTemporario(temporaria || !isAuthenticated)
   }
 
-  async function abrirConversa(id: string) {
-    if (carregando || id === conversaAtiva) return
-    const resumo = conversasSalvas.find((conversaSalva) => conversaSalva.id === id)
+  async function abrirConversa(id: string, descarteConfirmado = false) {
+    if (carregando || abrindoConversa || repetindoSalvamento || id === conversaAtiva) return
+    if (!descarteConfirmado && ((modoTemporario && mensagens.length) || texto.trim())) {
+      abrirDialogo({ tipo: 'descartar', acao: 'abrir', id })
+      return
+    }
     setAbrindoConversa(true)
     setErro('')
+    setPerguntaFalhou('')
     try {
       const conversaSalva = await obterConversa(id)
+      irAoFim()
       setMensagens(conversaSalva.mensagens.map((mensagem) => ({
         role: mensagem.role,
         conteudo: mensagem.content,
         resposta: mensagem.response_data ?? undefined,
       })))
       setConversaAtiva(id)
+      setTexto('')
       setTituloConversaAtiva(conversaSalva.titulo)
       setModoTemporario(false)
       idConversa.current = criarIdConversa()
+      if (!classica && historicoSobreposto) fecharPainelHistorico()
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : 'Não foi possível abrir esta conversa.')
-      setTituloConversaAtiva(resumo?.titulo ?? '')
     } finally {
       setAbrindoConversa(false)
     }
   }
 
-  async function excluirConversa(id: string) {
-    if (carregando) return
+  function abrirDialogo(proximo: DialogoConversa) {
+    if (carregando || abrindoConversa || excluindo || salvandoTitulo) return
+    if (proximo.tipo === 'excluir' && proximo.conversa.id === salvamentoPendente?.id) return
+    setErroDialogo('')
+    setDialogo(proximo)
+  }
+
+  async function excluirConversa(conversaSalva: ConversaResumo) {
+    if (excluindo) return
+    const { id } = conversaSalva
+    setExcluindo(true)
     try {
       await removerConversa(id)
+      revisaoHistorico.current += 1
       setConversasSalvas((atuais) => atuais.filter((conversa) => conversa.id !== id))
       if (conversaAtiva === id) iniciarConversa(false)
+      setDialogo(null)
     } catch (falha) {
-      setErro(falha instanceof Error ? falha.message : 'Não foi possível excluir esta conversa.')
+      setErroDialogo(falha instanceof Error ? falha.message : 'Não foi possível excluir esta conversa.')
+    } finally {
+      setExcluindo(false)
     }
   }
 
-  async function editarTitulo(conversa: ConversaResumo) {
-    const titulo = window.prompt('Nome da conversa', conversa.titulo)?.trim()
-    if (!titulo || titulo === conversa.titulo) return
+  async function salvarTitulo(conversa: ConversaResumo, titulo = edicao?.titulo.trim()) {
+    if (!titulo || salvandoTitulo) return
+    if (titulo === conversa.titulo) {
+      setEdicao(null)
+      if (classica) setDialogo(null)
+      return
+    }
+    setSalvandoTitulo(true)
     try {
       const atualizada = await renomearConversa(conversa.id, titulo)
+      revisaoHistorico.current += 1
       setConversasSalvas((atuais) => atuais.map((item) => item.id === atualizada.id ? atualizada : item))
+      if (conversaAtiva === atualizada.id) setTituloConversaAtiva(atualizada.titulo)
+      setEdicao(null)
+      if (classica) setDialogo(null)
     } catch (falha) {
-      setErro(falha instanceof Error ? falha.message : 'Não foi possível renomear esta conversa.')
+      const mensagem = falha instanceof Error ? falha.message : 'Não foi possível renomear esta conversa.'
+      if (classica) setErroDialogo(mensagem)
+      else setEdicao({ id: conversa.id, titulo, erro: mensagem })
+    } finally {
+      setSalvandoTitulo(false)
     }
   }
 
-  return (
-    <main className="chatbot-page chatbot-motion-on" id="chatbot">
-      <header className="chatbot-header">
-        <div className="chatbot-header-copy">
-          <p className="eyebrow chatbot-eyebrow"><span className="red-line" />BOAS CONVERSAS COMEÇAM COM CINEMA</p>
-          <h1>Chatbot</h1>
-        </div>
-      </header>
+  function alternarTemporario() {
+    if ((modoTemporario && mensagens.length) || texto.trim()) {
+      abrirDialogo({ tipo: 'descartar', acao: 'sair' })
+      return
+    }
+    iniciarConversa(!modoTemporario, false)
+  }
 
+  function iniciarNovaDaLateral() {
+    iniciarConversa(false)
+    if (historicoAberto && historicoSobreposto) fecharPainelHistorico()
+  }
+
+  function novaConversaDaLateral() {
+    if ((modoTemporario && mensagens.length) || texto.trim()) {
+      abrirDialogo({ tipo: 'descartar', acao: 'nova' })
+      return
+    }
+    iniciarNovaDaLateral()
+  }
+
+  const tituloDialogo = dialogo?.tipo === 'excluir' ? 'Excluir conversa'
+    : dialogo?.tipo === 'renomear' ? 'Renomear conversa'
+    : dialogo?.acao === 'salvamento' ? 'Descartar salvamento pendente'
+    : modoTemporario ? 'Descartar conversa temporária' : 'Descartar rascunho'
+
+  return (
+    <main className={`chatbot-page chatbot-motion-on${modoTemporario ? ' chatbot-page--temporary' : ''}${classica ? ' chatbot-page--classic' : ''}`} id="chatbot" ref={paginaChatbot}>
+      {classica && <ChatbotClassicHeader />}
       <div className="chatbot-content">
         <section className={`chatbot-chat-area ${mensagens.length ? 'has-messages' : ''}`} aria-label="Conversa no chatbot">
-          <aside className="chatbot-companion" aria-label="Seu companheiro de cinema">
-          <div className="chatbot-companion-heading">{carregando && <span className={`chatbot-state chatbot-state--${estado}`}><i />CONSULTANDO</span>}</div>
-          <div className="chatbot-robot-scene">
-            <div className="chatbot-orbit chatbot-orbit--one" aria-hidden="true" />
-            <div className="chatbot-orbit chatbot-orbit--two" aria-hidden="true" />
-            <span className="chatbot-star chatbot-star--one" aria-hidden="true">+</span>
-            <span className="chatbot-star chatbot-star--two" aria-hidden="true">✦</span>
-            <span className="chatbot-star chatbot-star--three" aria-hidden="true">·</span>
-            <button className="chatbot-robot-button" type="button" aria-label="Acenar para o robô" onClick={() => setGesto('waving')} disabled={carregando || gesto === 'waving'}>
-              <ChatbotRobot mood={estado} incognito={modoTemporario} />
-            </button>
-          </div>
-          <p className="sr-only" role="status">{FALAS[estado]}</p>
-            <section className="chatbot-history" aria-label={isAuthenticated ? 'Conversas salvas' : 'Nova conversa'}>
-              <div><strong>{isAuthenticated ? 'Suas conversas' : 'Conversa temporária'}</strong><button className="chatbot-history-create" type="button" aria-label="Criar nova conversa" title="Nova conversa" onClick={() => iniciarConversa(false)} disabled={carregando}><span aria-hidden="true" /></button></div>
+          {!classica && historicoAberto && <button className="chatbot-sidebar-backdrop" type="button" tabIndex={-1} aria-hidden="true" onClick={fecharPainelHistorico} />}
+          {!classica && <aside ref={painelHistorico} inert={!historicoAberto && historicoSobreposto} onKeyDown={manterFocoNoHistorico} className={`chatbot-sidebar ${historicoAberto ? 'is-open' : ''}`} id="chatbot-history" aria-label="Histórico de conversas" role={historicoSobreposto && historicoAberto ? 'dialog' : undefined} aria-modal={historicoSobreposto && historicoAberto || undefined}>
+            <section className="chatbot-history" aria-label={isAuthenticated ? 'Conversas salvas' : 'Conversa temporária'}>
+              <div className="chatbot-history-toolbar">
+                <button
+                  ref={historicoSobreposto ? undefined : botaoHistorico}
+                  className="chatbot-history-toggle" type="button" aria-expanded={historicoAberto}
+                  aria-controls="chatbot-history" aria-label={historicoAberto ? 'Ocultar conversas' : 'Mostrar conversas'}
+                  title={historicoAberto ? 'Ocultar conversas' : 'Mostrar conversas'}
+                  onClick={historicoAberto ? fecharPainelHistorico : () => setHistoricoAberto(true)}
+                ><PanelIcon /></button>
+              </div>
+              <button className="chatbot-new-conversation" type="button" onClick={novaConversaDaLateral} disabled={carregando || abrindoConversa} aria-label="Nova conversa" title="Nova conversa">
+                <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 4H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-5M8 12l.5-3L15 2.5 17.5 5 11 11.5z" /></svg><span className="chatbot-rail-label">Nova conversa</span>
+              </button>
+              {historicoAberto && <div className="chatbot-recent-list">
+              <strong>{isAuthenticated ? 'Recentes' : 'Conversa temporária'}</strong>
               {!isAuthenticated ? <p>Entre na sua conta para salvar conversas.</p> : carregandoHistorico ? <p>Carregando conversas…</p> : erroHistorico ? <p className="chatbot-history-error">{erroHistorico} <button type="button" onClick={() => setVersaoHistorico((versao) => versao + 1)}>Tentar novamente</button></p> : conversasSalvas.length === 0 ? <p>Nenhuma conversa salva ainda.</p> : (
                 <ul>{conversasSalvas.map((conversaSalva) => (
                   <li key={conversaSalva.id} className={conversaAtiva === conversaSalva.id ? 'is-active' : undefined}>
-                    <button type="button" onClick={() => void abrirConversa(conversaSalva.id)} disabled={carregandoHistorico}>{conversaSalva.titulo}</button>
-                    <span><button type="button" aria-label={`Renomear ${conversaSalva.titulo}`} onClick={() => void editarTitulo(conversaSalva)}>✎</button><button type="button" aria-label={`Excluir ${conversaSalva.titulo}`} onClick={() => void excluirConversa(conversaSalva.id)}>×</button></span>
+                    {edicao?.id === conversaSalva.id ? (
+                      <form ref={formularioEdicao} className="chatbot-rename-form" onSubmit={(event) => { event.preventDefault(); void salvarTitulo(conversaSalva) }}>
+                        <label className="sr-only" htmlFor={`chatbot-title-${conversaSalva.id}`}>Nome da conversa</label>
+                        <input id={`chatbot-title-${conversaSalva.id}`} value={edicao.titulo} maxLength={120}
+                          autoFocus onFocus={(event) => event.currentTarget.select()}
+                          onChange={(event) => setEdicao({ id: conversaSalva.id, titulo: event.currentTarget.value })}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Escape') { event.stopPropagation(); if (!salvandoTitulo) cancelarEdicao() }
+                          }} readOnly={salvandoTitulo} />
+                        <button type="submit" aria-label="Salvar título" title="Salvar título" disabled={salvandoTitulo || !edicao.titulo.trim()}>
+                          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8" /></svg>
+                        </button>
+                        <button type="button" aria-label="Cancelar edição" title="Cancelar edição" disabled={salvandoTitulo} onClick={cancelarEdicao}>
+                          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+                        </button>
+                        {edicao.erro && <p role="alert">{edicao.erro}</p>}
+                      </form>
+                    ) : (
+                      <>
+                        <button type="button" title={conversaSalva.titulo} aria-current={conversaAtiva === conversaSalva.id || undefined} onClick={() => void abrirConversa(conversaSalva.id)} disabled={carregando || abrindoConversa || repetindoSalvamento}>{conversaSalva.titulo}</button>
+                        <button className="chatbot-history-more" type="button" aria-label={`Ações para ${conversaSalva.titulo}`}
+                          popoverTarget={`chatbot-menu-${conversaSalva.id}`}
+                          onClick={(event) => {
+                            const anchor = event.currentTarget.getBoundingClientRect()
+                            const menu = document.getElementById(`chatbot-menu-${conversaSalva.id}`)
+                            menu?.style.setProperty('--menu-left', `${Math.max(8, Math.min(anchor.right - 152, window.innerWidth - 160))}px`)
+                            menu?.style.setProperty('--menu-top', `${anchor.bottom + 98 < window.innerHeight ? anchor.bottom + 4 : Math.max(8, anchor.top - 94)}px`)
+                          }}>⋯</button>
+                        <div className="chatbot-conversation-menu" popover="auto" id={`chatbot-menu-${conversaSalva.id}`}>
+                          <button type="button" onClick={(event) => { event.currentTarget.parentElement?.hidePopover(); setEdicao({ id: conversaSalva.id, titulo: conversaSalva.titulo }) }} disabled={carregando || abrindoConversa}><span aria-hidden="true">✎</span>Renomear</button>
+                          <button type="button" onClick={(event) => { event.currentTarget.parentElement?.hidePopover(); abrirDialogo({ tipo: 'excluir', conversa: conversaSalva }) }} disabled={carregando || abrindoConversa || conversaSalva.id === salvamentoPendente?.id}><span aria-hidden="true">⌫</span>Excluir</button>
+                        </div>
+                      </>
+                    )}
+                  </li>
+                ))}</ul>
+              )}
+              </div>}
+            </section>
+          </aside>}
+          {classica && <ChatbotClassicCompanion temporary={modoTemporario} loading={carregando}>
+            <section className="chatbot-history" aria-label={isAuthenticated ? 'Conversas salvas' : 'Nova conversa'}>
+              <div><strong>{isAuthenticated ? 'Suas conversas' : 'Conversa temporária'}</strong><button className="chatbot-history-create" type="button" aria-label="Criar nova conversa" title="Nova conversa" onClick={novaConversaDaLateral} disabled={carregando}><span aria-hidden="true" /></button></div>
+              {!isAuthenticated ? <p>Entre na sua conta para salvar conversas.</p> : carregandoHistorico ? <p>Carregando conversas…</p> : erroHistorico ? <p className="chatbot-history-error">{erroHistorico} <button type="button" onClick={() => setVersaoHistorico((versao) => versao + 1)}>Tentar novamente</button></p> : conversasSalvas.length === 0 ? <p>Nenhuma conversa salva ainda.</p> : (
+                <ul>{conversasSalvas.map((conversaSalva) => (
+                  <li key={conversaSalva.id} className={conversaAtiva === conversaSalva.id ? 'is-active' : undefined}>
+                    <button type="button" onClick={() => void abrirConversa(conversaSalva.id)} disabled={carregandoHistorico || repetindoSalvamento}>{conversaSalva.titulo}</button>
+                    <span><button type="button" aria-label={`Renomear ${conversaSalva.titulo}`} onClick={() => abrirDialogo({ tipo: 'renomear', conversa: conversaSalva, titulo: conversaSalva.titulo })}>✎</button><button type="button" aria-label={`Excluir ${conversaSalva.titulo}`} disabled={conversaSalva.id === salvamentoPendente?.id} onClick={() => abrirDialogo({ tipo: 'excluir', conversa: conversaSalva })}>×</button></span>
                   </li>
                 ))}</ul>
               )}
             </section>
-          <div className="chatbot-companion-footer"><span aria-hidden="true">✦</span></div>
-          </aside>
-          <div className="chatbot-chat-column">
+          </ChatbotClassicCompanion>}
+          <div className="chatbot-chat-column" inert={!classica && historicoSobreposto && historicoAberto}>
             <div className="chatbot-conversation-heading">
-            <div><span className="chatbot-mini-mark" aria-hidden="true">✦</span><h2>{abrindoConversa ? 'Abrindo conversa…' : tituloConversaAtiva || 'Conversa'}</h2></div>
+            <div className="chatbot-conversation-title">
+              {!classica && historicoSobreposto && (
+                <button ref={botaoHistorico} className="chatbot-history-toggle" type="button" aria-expanded={historicoAberto}
+                  aria-controls="chatbot-history" aria-label="Mostrar conversas" title="Mostrar conversas"
+                  onClick={() => setHistoricoAberto(true)}><PanelIcon /></button>
+              )}
+              <h1>{abrindoConversa ? 'Abrindo conversa…' : modoTemporario ? 'Chat temporário' : tituloConversaAtiva || 'Conversas'}</h1>
+            </div>
             <div className="chatbot-conversation-actions">
+              <button
+                className="chatbot-layout-trigger"
+                type="button"
+                aria-label={classica ? 'Usar interface Conversa' : 'Usar interface Clássica'}
+                onClick={() => {
+                  const novaAparencia = classica ? 'conversa' : 'classica'
+                  setAparencia(novaAparencia)
+                  try {
+                    window.localStorage.setItem(CHAVE_APARENCIA, novaAparencia)
+                  } catch {
+                    // A preferência continua valendo nesta sessão.
+                  }
+                }}
+              >
+                <AppearanceIcon />
+              </button>
               <button
                 className={`chatbot-temporary-trigger ${modoTemporario ? 'is-active' : ''}`}
                 type="button"
                 aria-pressed={modoTemporario}
-                aria-label={modoTemporario ? 'Desativar modo temporário' : 'Ativar modo temporário'}
+                aria-label={modoTemporario ? 'Desativar modo temporário' : 'Iniciar conversa temporária'}
                 title={!isAuthenticated ? 'Entre na sua conta para alternar entre conversas salvas e temporárias' : undefined}
-                onClick={() => iniciarConversa(!modoTemporario)}
-                disabled={carregando || !isAuthenticated}
+                onClick={alternarTemporario}
+                disabled={carregando || abrindoConversa || !isAuthenticated}
               >
-                Temporário
+                <TemporaryIcon />
               </button>
               <button
                 ref={botaoAjuda}
@@ -487,7 +787,7 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, onSession
                       <button
                         key={pergunta}
                         type="button"
-                        disabled={carregando || semProvedor || contextoPendente}
+                        disabled={carregando || !!salvamentoPendente || semProvedor || contextoPendente}
                         title={semProvedor ? 'Configure um provedor de IA para consultar os filmes' : instrucao}
                         onClick={() => void enviar(pergunta)}
                       >
@@ -509,126 +809,131 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, onSession
             </div>
           ) : mensagens.length === 0 ? (
             <div className="chatbot-welcome">
-              <span className="chatbot-welcome-symbol" aria-hidden="true">✳</span>
-              <h3>O que vamos descobrir?</h3>
-              <div className="chatbot-suggestions" aria-label="Sugestões para começar">
-                {SUGESTOES.map((sugestao, index) => (
-                  <button key={sugestao} type="button" aria-label={sugestao} onClick={() => void enviar(sugestao)} disabled={carregando || analiseDisponivel === false} title={analiseDisponivel === false ? 'Configure um provedor de IA para consultar os filmes' : undefined}>
-                    <span className="chatbot-suggestion-number">0{index + 1}</span><span>{sugestao}</span><span className="chatbot-suggestion-arrow" aria-hidden="true">↗</span>
-                  </button>
-                ))}
-              </div>
+              <h2>O que você quer descobrir sobre filmes?</h2>
             </div>
           ) : (
-            <div className="chatbot-messages" ref={conversa} role="log" aria-label="Histórico da conversa" aria-live="polite" aria-relevant="additions text">
+            <div className="chatbot-messages" ref={conversa} role="log" tabIndex={0} aria-label="Histórico da conversa" aria-live="polite" aria-relevant="additions text" onScroll={(event) => {
+              const painel = event.currentTarget
+              const noFim = painel.scrollHeight - painel.scrollTop - painel.clientHeight <= 64
+              acompanharConversa.current = noFim
+              setMostrarIrAoFim(!noFim)
+            }}>
               {mensagens.map((mensagem, indice) => (
                 <article key={`${indice}-${mensagem.role}`} className={`chatbot-message chatbot-message--${mensagem.role}`} data-chatbot-result={mensagem.resposta ? '' : undefined}>
-                  {mensagem.role === 'assistant' && <span className="chatbot-message-avatar"><ChatbotRobot compact mood="happy" incognito={modoTemporario} /></span>}
-                  {mensagem.resposta ? <ResultadoGenAi resposta={mensagem.resposta} isAdmin={isAdmin} isAuthenticated={isAuthenticated} onSessionExpired={onSessionExpired} /> : <p>{mensagem.role === 'assistant' ? textoParaExibicao(mensagem.conteudo) : mensagem.conteudo}</p>}
+                  {mensagem.resposta ? <ChatbotAnswer resposta={mensagem.resposta} isAdmin={isAdmin} isAuthenticated={isAuthenticated} onSessionExpired={onSessionExpired} /> : <p>{mensagem.role === 'assistant' ? textoParaExibicao(mensagem.conteudo) : mensagem.conteudo}</p>}
                 </article>
               ))}
               {carregando && (
                 <article className="chatbot-message chatbot-message--assistant chatbot-message--loading" aria-label="Chatbot está respondendo">
-                  <span className="chatbot-message-avatar"><ChatbotRobot compact mood="thinking" incognito={modoTemporario} /></span>
                   <div className="chatbot-loading-bubble"><span className="chatbot-loading-dots" aria-hidden="true"><i /><i /><i /></span><span key={progresso} className="chatbot-loading-status">{progresso ? textoParaExibicao(progresso) : 'Entendendo sua pergunta…'}</span></div>
                 </article>
               )}
+              {erro && <div className="chatbot-error-wrap">
+                <p className="chatbot-error" role="alert">{textoParaExibicao(erro)}</p>
+                {perguntaFalhou && <button className="chatbot-retry" type="button" onClick={() => void enviar(perguntaFalhou, false)}>
+                  Tentar novamente
+                </button>}
+              </div>}
             </div>
           )}
 
-          {erro && (
+          {erro && mensagens.length === 0 && (
             <div className="chatbot-error-wrap">
               <p className="chatbot-error" role="alert">{textoParaExibicao(erro)}</p>
-              {perguntaFalhou && (
-                <button className="chatbot-retry" type="button" onClick={() => void enviar(perguntaFalhou, false)}>
-                  Tentar novamente
-                </button>
-              )}
             </div>
           )}
 
+          {!abrindoConversa && mensagens.length > 0 && mostrarIrAoFim && (
+            <button className="chatbot-jump-to-end" type="button" onClick={() => {
+              irAoFim()
+              conversa.current?.focus({ preventScroll: true })
+            }}>Ir para o fim</button>
+          )}
+
+          {salvamentoPendente && (
+            <div className="chatbot-error-wrap">
+              <p className="chatbot-error" role="status">A resposta ainda não foi salva no histórico.</p>
+              <button className="chatbot-retry" type="button" disabled={repetindoSalvamento || abrindoConversa}
+                onClick={() => void repetirSalvamento()}>{repetindoSalvamento ? 'Salvando…' : 'Tentar salvar novamente'}</button>
+              <button className="chatbot-retry" type="button" disabled={repetindoSalvamento}
+                onClick={() => abrirDialogo({ tipo: 'descartar', acao: 'salvamento' })}>Descartar pendência</button>
+            </div>
+          )}
           <form className="chatbot-composer" onSubmit={enviarFormulario}>
             <textarea
               ref={entrada}
               aria-label="Escreva sua mensagem"
-              placeholder="Pergunte sobre cinema…"
+              placeholder={modoTemporario ? 'Chat temporário' : 'Pergunte sobre cinema…'}
               value={texto}
-              onChange={(event) => setTexto(event.target.value)}
-              onFocus={() => setFocado(true)}
-              onBlur={() => setFocado(false)}
+              onChange={(event) => setTexto(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault()
                   void enviar()
                 }
               }}
-              rows={2}
+              rows={1}
               maxLength={1000}
-              disabled={carregando}
+              disabled={carregando || abrindoConversa}
             />
-            <button type="submit" aria-label="Enviar mensagem" disabled={carregando || !texto.trim()}>
+            <button type="submit" aria-label="Enviar mensagem" disabled={carregando || abrindoConversa || !!salvamentoPendente || !texto.trim()}>
               <SendIcon />
             </button>
           </form>
 
-          <p className="chatbot-privacy-note">{modoTemporario ? 'Conversa temporária · as mensagens não serão salvas.' : 'Conversa salva na sua conta · você pode retomá-la quando quiser.'}</p>
+          {!abrindoConversa && mensagens.length === 0 && !conversaAtiva && (
+            <div className="chatbot-suggestions" aria-label="Sugestões para começar">
+              {SUGESTOES.map((pergunta) => (
+                <button key={pergunta} type="button" onClick={() => void enviar(pergunta)} disabled={carregando || !!salvamentoPendente || analiseDisponivel === false} title={analiseDisponivel === false ? 'Configure um provedor de IA para consultar os filmes' : pergunta}>
+                    {pergunta}
+                </button>
+              ))}
+            </div>
+          )}
+
           </div>
         </section>
       </div>
+      {dialogo && (
+        <Dialog title={tituloDialogo} className="chatbot-action-dialog" busy={excluindo || salvandoTitulo} onClose={() => setDialogo(null)}>
+          <h2>{tituloDialogo}</h2>
+          <form onSubmit={(event) => {
+            event.preventDefault()
+            setErroDialogo('')
+            if (dialogo.tipo === 'excluir') void excluirConversa(dialogo.conversa)
+            else if (dialogo.tipo === 'renomear') void salvarTitulo(dialogo.conversa, dialogo.titulo.trim())
+            else {
+              setDialogo(null)
+              if (dialogo.acao === 'nova') iniciarNovaDaLateral()
+              else if (dialogo.acao === 'abrir') void abrirConversa(dialogo.id, true)
+              else if (dialogo.acao === 'salvamento') setSalvamentoPendente(null)
+              else iniciarConversa(!modoTemporario, false)
+            }
+          }}>
+            {dialogo.tipo === 'renomear' ? (
+              <label>Nome da conversa
+                <input data-initial-focus value={dialogo.titulo} maxLength={120} readOnly={salvandoTitulo}
+                  onChange={(event) => setDialogo({ ...dialogo, titulo: event.currentTarget.value })} />
+              </label>
+            ) : dialogo.tipo === 'excluir' ? (
+              <p>Excluir “{dialogo.conversa.titulo}”? Esta ação é permanente.</p>
+            ) : (
+              <p>{dialogo.acao === 'salvamento' ? 'A resposta pendente deixará de ser enviada ao histórico.'
+                : modoTemporario ? 'As mensagens e o rascunho desta conversa temporária serão descartados.'
+                : 'O texto ainda não enviado será descartado. As mensagens salvas continuarão no histórico.'}</p>
+            )}
+            {erroDialogo && <p role="alert">{erroDialogo}</p>}
+            <div className="chatbot-dialog-actions">
+              <button type="button" data-initial-focus={dialogo.tipo !== 'renomear' ? true : undefined}
+                disabled={excluindo || salvandoTitulo} onClick={() => setDialogo(null)}>Cancelar</button>
+              <button type="submit" className={dialogo.tipo !== 'renomear' ? 'is-danger' : undefined}
+                disabled={excluindo || salvandoTitulo || (dialogo.tipo === 'renomear' && !dialogo.titulo.trim())}>
+                {excluindo ? 'Excluindo…' : salvandoTitulo ? 'Salvando…' : dialogo.tipo === 'excluir' ? 'Excluir' : dialogo.tipo === 'renomear' ? 'Salvar' : 'Descartar'}
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      )}
     </main>
-  )
-}
-
-function ResultadoGenAi({ resposta, isAdmin, isAuthenticated, onSessionExpired }: { resposta: RespostaGenAi; isAdmin: boolean; isAuthenticated: boolean; onSessionExpired?: () => void }) {
-  const { metadata, rows, insights = [] } = resposta
-  const columns = colunasVisiveis(metadata.columns)
-  const titulo = tituloResultado(metadata)
-  const observacao = observacaoResultado(metadata)
-  const possuiGrafico = temGraficoDeResultado(metadata, rows)
-  return (
-    <div className="chatbot-result" aria-label="Resposta do chatbot">
-      {resposta.answer && <p className="chatbot-result-answer">{textoParaExibicao(resposta.answer)}</p>}
-      {rows.length > 0 && (
-        <div className="chatbot-result-heading">
-          <h3>{tituloResultado(metadata)}</h3>
-          <div><span>{rows.length} {rows.length === 1 ? 'resultado' : 'resultados'}</span><button className="chatbot-export-csv" type="button" onClick={() => baixarResultadoCsv({ titulo, metadata, columns, rows })}><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5v9m0 0 3.5-3.5M10 11.5 6.5 8M3.5 13v2.5c0 .55.45 1 1 1h11c.55 0 1-.45 1-1V13" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>Baixar CSV</button></div>
-        </div>
-      )}
-      <ChatbotResultChart metadata={metadata} rows={rows} />
-      {insights.length > 0 && (
-        <section className="chatbot-insights" aria-label="Insights sobre os dados">
-          <span>Insights</span>
-          <ul>{insights.map((insight) => <li key={insight}>{textoParaExibicao(insight)}</li>)}</ul>
-        </section>
-      )}
-      {rows.length > 0 && columns.length > 0 && (
-        <details className={`chatbot-result-data ${possuiGrafico ? '' : 'is-open'}`} open={!possuiGrafico}>
-          {possuiGrafico && <summary>Ver dados em tabela <span>{rows.length} {rows.length === 1 ? 'resultado' : 'resultados'}</span></summary>}
-          <div className="chatbot-result-table-wrap">
-            <table className="chatbot-result-table">
-              <thead><tr>{columns.map((column) => <th key={column} scope="col">{rotuloColuna(column, metadata)}</th>)}</tr></thead>
-              <tbody>
-                {rows.map((row, index) => (
-                  <tr key={index}>
-                    {columns.map((column) => (
-                      <td key={column} className={typeof row[column] === 'number' ? 'chatbot-result-number' : undefined}>
-                        {resposta.metadata.query_id === 'Q43' && column === 'receita_brl' && row[column] == null
-                          ? 'Não informada'
-                          : formatarCelula(column, row[column])}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      )}
-      {rows.length > 0 && columns.length === 0 && <p className="chatbot-result-note">Não há detalhes para mostrar nesta resposta.</p>}
-      {rows.length === 0 && !resposta.answer && <p className="chatbot-result-note">Não encontrei resultados. Tente perguntar de outro jeito.</p>}
-      {metadata.truncated && <p className="chatbot-result-note">Exibindo os primeiros {rows.length} resultados.</p>}
-      {observacao && <p className="chatbot-result-note">{observacao}</p>}
-      {isAuthenticated && metadata.request_id && <GenAiResponseDetails requestId={metadata.request_id} isAdmin={isAdmin} onSessionExpired={onSessionExpired} />}
-    </div>
   )
 }
