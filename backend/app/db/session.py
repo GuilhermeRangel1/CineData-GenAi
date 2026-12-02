@@ -30,7 +30,8 @@ def enable_sqlite_foreign_keys(async_engine: AsyncEngine) -> None:
 
 
 engine = create_async_engine(settings.database_url, echo=settings.environment == "local")
-enable_sqlite_foreign_keys(engine)
+if engine.dialect.name == "sqlite":
+    enable_sqlite_foreign_keys(engine)
 AsyncSessionLocal = async_sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
 
 

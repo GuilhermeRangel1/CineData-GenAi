@@ -104,7 +104,7 @@ class SynopsisSearchIndex:
 
     def __init__(self, database: GoldDatabase) -> None:
         self.database = database
-        self._revision: tuple[int, int] | None = None
+        self._revision: str | None = None
         self._documents: dict[str, tuple[str, str, Counter[str]]] = {}
         self._postings: dict[str, set[str]] = defaultdict(set)
         self._refresh_lock = threading.Lock()
@@ -213,20 +213,14 @@ class SynopsisSearchIndex:
     def _refresh_if_needed(self) -> None:
         with self._refresh_lock:
             try:
-                stat = self.database.path.stat()
+                revision = self.database.revision
             except OSError as exc:
                 raise GoldUnavailableError("A base de filmes não está acessível.") from exc
-            revision = (stat.st_size, stat.st_mtime_ns)
             if revision == self._revision:
                 return
             documents: dict[str, tuple[str, str, Counter[str]]] = {}
             postings: dict[str, set[str]] = defaultdict(set)
-            with self.database.connect() as connection:
-                rows = connection.execute(
-                    "SELECT sk_movie_id, titulo, COALESCE(sinopse, '') FROM dim_movies "
-                    "WHERE sinopse IS NOT NULL AND TRIM(sinopse) <> ''"
-                ).fetchall()
-            for movie_id, title, synopsis in rows:
+            for movie_id, title, synopsis in self._synopsis_rows():
                 if " ".join(_tokens(synopsis)) in _EMPTY_SYNOPSIS:
                     continue
                 terms = Counter(_tokens(synopsis))
@@ -239,6 +233,22 @@ class SynopsisSearchIndex:
             self._documents = documents
             self._postings = postings
             self._revision = revision
+
+    def _synopsis_rows(self):
+        query = (
+            "SELECT sk_movie_id, titulo, COALESCE(sinopse, '') FROM dim_movies "
+            "WHERE sinopse IS NOT NULL AND TRIM(sinopse) <> ''"
+        )
+        with self.database.connect() as connection:
+            if not self.database.remote:
+                yield from connection.execute(query)
+                return
+            last_key = ""
+            while rows := connection.execute(
+                query + " AND sk_movie_id > ? ORDER BY sk_movie_id LIMIT 1000", (last_key,)
+            ).fetchall():
+                yield from rows
+                last_key = rows[-1][0]
 
 
 def _tokens(text: str) -> tuple[str, ...]:

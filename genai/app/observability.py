@@ -16,6 +16,8 @@ from threading import Lock
 from typing import Any, Literal
 
 import sqlglot
+from psycopg import Connection
+from psycopg.rows import dict_row
 from sqlglot import exp
 
 from app.evaluation_cases import MANDATORY_EVALUATIONS
@@ -131,17 +133,47 @@ def _reference_summary(attempts: list[sqlite3.Row]) -> dict[str, Any]:
     }
 
 
+class PostgresTelemetryConnection:
+    def __init__(self, connection: Connection) -> None:
+        self.connection = connection
+
+    def execute(self, query: str, parameters=()):
+        return self.connection.execute(query.replace("?", "%s"), parameters)
+
+    def executescript(self, script: str) -> None:
+        self.connection.execute("SELECT pg_advisory_xact_lock(625267912)")
+        for statement in script.split(";"):
+            statement = statement.strip()
+            if not statement or statement.startswith("PRAGMA"):
+                continue
+            self.connection.execute(
+                statement.replace("id INTEGER PRIMARY KEY", "id BIGSERIAL PRIMARY KEY")
+                .replace("estimated_cost_usd REAL", "estimated_cost_usd DOUBLE PRECISION")
+            )
+        self.connection.commit()
+
+
 class TelemetryStore:
     """SQLite store isolated from Gold; each write is short and independently durable."""
 
-    def __init__(self, path: Path, retention_days: int = 90) -> None:
+    def __init__(
+        self, path: Path, retention_days: int = 90, postgres_url: str | None = None
+    ) -> None:
         self.path = path
         self.retention_days = retention_days
+        self.postgres_url = postgres_url
         self._schema_lock = Lock()
         self._schema_ready = False
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
+        if self.postgres_url:
+            with Connection.connect(
+                self.postgres_url, connect_timeout=5, row_factory=dict_row,
+                prepare_threshold=None,
+            ) as connection:
+                yield PostgresTelemetryConnection(connection)
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         connection = sqlite3.connect(self.path, timeout=5)
         connection.row_factory = sqlite3.Row
@@ -217,8 +249,15 @@ class TelemetryStore:
                     ON genai_attempts(request_id, id);
                 CREATE INDEX IF NOT EXISTS ix_genai_attempts_provider_model
                     ON genai_attempts(provider, model);
+                CREATE TABLE IF NOT EXISTS genai_daily_usage (
+                    day TEXT PRIMARY KEY,
+                    question_count INTEGER NOT NULL
+                );
                 """
             )
+            if self.postgres_url:
+                self._schema_ready = True
+                return
             columns = {
                 row["name"] for row in connection.execute("PRAGMA table_info(genai_requests)")
             }
@@ -242,6 +281,20 @@ class TelemetryStore:
         with self._connect() as connection:
             self._ensure_schema(connection)
             operation(connection)
+
+    def reserve_daily_question(self, limit: int) -> bool:
+        day = _now().date().isoformat()
+        with self._connect() as connection:
+            self._ensure_schema(connection)
+            row = connection.execute(
+                """INSERT INTO genai_daily_usage(day, question_count) VALUES (?, 1)
+                   ON CONFLICT(day) DO UPDATE
+                   SET question_count = genai_daily_usage.question_count + 1
+                   WHERE genai_daily_usage.question_count < ?
+                   RETURNING question_count""",
+                (day, limit),
+            ).fetchone()
+            return row is not None
 
     def start(self, trace: "QuestionTrace") -> None:
         def operation(connection: sqlite3.Connection) -> None:
@@ -485,8 +538,8 @@ class TelemetryStore:
         with self._connect() as connection:
             self._ensure_schema(connection)
             total = connection.execute(
-                f"SELECT COUNT(*) FROM genai_requests q WHERE {clause}", args
-            ).fetchone()[0]
+                f"SELECT COUNT(*) AS total FROM genai_requests q WHERE {clause}", args
+            ).fetchone()["total"]
             rows = connection.execute(
                 f"""SELECT q.*,
                     (SELECT COUNT(*) FROM genai_attempts a
@@ -684,9 +737,10 @@ class TelemetryStore:
                 (start, end),
             ).fetchall()
             stale_pending = connection.execute(
-                "SELECT COUNT(*) FROM genai_requests WHERE status='in_progress' AND started_at < ?",
+                "SELECT COUNT(*) AS total FROM genai_requests "
+                "WHERE status='in_progress' AND started_at < ?",
                 (_timestamp(_now() - timedelta(seconds=30)),),
-            ).fetchone()[0]
+            ).fetchone()["total"]
             verification_by_request = {
                 row["request_id"]: row["status"] for row in verification_rows
             }
@@ -1175,4 +1229,9 @@ def get_telemetry_store() -> TelemetryStore:
     from app.config import get_settings
 
     settings = get_settings()
-    return TelemetryStore(settings.observability_db_path, settings.observability_retention_days)
+    postgres = settings.observability_postgres_url
+    return TelemetryStore(
+        settings.observability_db_path,
+        settings.observability_retention_days,
+        postgres.get_secret_value() if postgres else None,
+    )

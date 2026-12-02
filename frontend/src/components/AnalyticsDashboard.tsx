@@ -11,10 +11,12 @@ export function AnalyticsDashboard({
   onOpenMovie,
   isAdmin,
   onSessionExpired,
+  demo = false,
 }: {
   onOpenMovie: (id: string) => void
   isAdmin: boolean
   onSessionExpired?: () => void
+  demo?: boolean
 }) {
   const [view, setView] = useState<'platform' | 'genai'>('platform')
   const [periodo, setPeriodo] = useState<(typeof PERIODOS)[number]>(30)
@@ -23,7 +25,7 @@ export function AnalyticsDashboard({
   const [tentativa, setTentativa] = useState(0)
 
   useEffect(() => {
-    if (view !== 'platform' || !isAdmin) return
+    if (demo || view !== 'platform' || !isAdmin) return
     const controller = new AbortController()
     void obterResumoAnalytics(periodo, controller.signal)
       .then((resumo) => setDados(resumo))
@@ -33,7 +35,7 @@ export function AnalyticsDashboard({
         }
       })
     return () => controller.abort()
-  }, [periodo, tentativa, view, isAdmin])
+  }, [demo, periodo, tentativa, view, isAdmin])
 
   const maiorGenero = useMemo(
     () => Math.max(1, ...(dados?.generos.map((genero) => genero.quantidade) ?? [])),
@@ -44,12 +46,12 @@ export function AnalyticsDashboard({
     <main className="analytics-page" id="analytics">
       <header className="analytics-header">
         <div>
-          <p className="eyebrow"><span className="red-line" />PAINEL ADMINISTRATIVO</p>
+          <p className="eyebrow"><span className="red-line" />{demo ? 'DEMONSTRAÇÃO' : 'PAINEL ADMINISTRATIVO'}</p>
           <h1>Analytics</h1>
-          <div className="analytics-tabs" role="group" aria-label="Visão do Analytics">
+          {demo ? <p>Analytics do chatbot com dados de exemplo. Somente leitura.</p> : <div className="analytics-tabs" role="group" aria-label="Visão do Analytics">
             <button type="button" aria-pressed={view === 'platform'} onClick={() => setView('platform')}>Plataforma</button>
             <button type="button" aria-pressed={view === 'genai'} onClick={() => setView('genai')}>Chatbot</button>
-          </div>
+          </div>}
         </div>
         <div className="analytics-period" aria-label="Período analisado">
           <span>Período</span>
@@ -71,7 +73,9 @@ export function AnalyticsDashboard({
       </header>
 
       <div className="analytics-content">
-        {!isAdmin ? (
+        {demo ? (
+          <GenAiAnalyticsDashboard key={periodo} periodo={periodo} demo />
+        ) : !isAdmin ? (
           <section className="analytics-state" role="alert">
             <h2>Sessão administrativa necessária.</h2>
             <p>Entre com uma conta administradora para acessar o Analytics.</p>

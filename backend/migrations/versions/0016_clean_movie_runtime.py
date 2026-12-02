@@ -26,6 +26,12 @@ def upgrade() -> None:
             "Normalized %s invalid movie runtimes to unknown (NULL).", result.rowcount
         )
 
+    if op.get_bind().dialect.name == "postgresql":
+        op.create_check_constraint(
+            "dim_movies_runtime_positive", "dim_movies", "duracao_minutos >= 1"
+        )
+        return
+
     op.execute(
         """
         CREATE TRIGGER dim_movies_runtime_positive_insert
@@ -51,5 +57,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_bind().dialect.name == "postgresql":
+        op.drop_constraint("dim_movies_runtime_positive", "dim_movies", type_="check")
+        return
     op.execute("DROP TRIGGER IF EXISTS dim_movies_runtime_positive_update")
     op.execute("DROP TRIGGER IF EXISTS dim_movies_runtime_positive_insert")

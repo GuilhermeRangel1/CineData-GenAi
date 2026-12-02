@@ -16,6 +16,12 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    if op.get_bind().dialect.name == "postgresql":
+        # This revision and later ones can exceed Alembic's default 32 characters.
+        op.execute("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE varchar(128)")
+        return
+    if op.get_bind().dialect.name != "sqlite":
+        return
     op.execute(
         "CREATE VIRTUAL TABLE movie_synopsis_fts USING fts5("
         "sk_movie_id UNINDEXED, sinopse, "
@@ -43,6 +49,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_bind().dialect.name != "sqlite":
+        return
     op.execute("DROP TRIGGER IF EXISTS dim_movies_synopsis_fts_delete")
     op.execute("DROP TRIGGER IF EXISTS dim_movies_synopsis_fts_update")
     op.execute("DROP TRIGGER IF EXISTS dim_movies_synopsis_fts_insert")

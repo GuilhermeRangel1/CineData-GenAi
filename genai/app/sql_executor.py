@@ -64,17 +64,22 @@ class GoldQueryExecutor:
         if trace is not None:
             trace.record_executed_sql(query.sql)
         with self.database.connect() as connection:
-            if query.aggregates_credit_pairs:
+            if not self.database.remote and query.aggregates_credit_pairs:
                 # This aggregation creates a large GROUP BY work table. Keep its
                 # temporary B-tree in memory instead of repeatedly writing it to disk.
                 connection.execute("PRAGMA temp_store = MEMORY")
-            connection.set_authorizer(self._authorize)
-            deadline = time.monotonic() + self._timeout_for(query)
-            connection.set_progress_handler(
-                lambda: int(time.monotonic() >= deadline), self.progress_steps
-            )
+            timeout = self._timeout_for(query)
+            if not self.database.remote:
+                connection.set_authorizer(self._authorize)
+                deadline = time.monotonic() + timeout
+                connection.set_progress_handler(
+                    lambda: int(time.monotonic() >= deadline), self.progress_steps
+                )
             try:
-                cursor = connection.execute(query.sql)
+                if self.database.remote:
+                    cursor = connection.execute(query.sql, timeout=timeout)
+                else:
+                    cursor = connection.execute(query.sql)
                 values = cursor.fetchmany(self.max_rows + 1)
             except sqlite3.OperationalError as exc:
                 if "interrupted" in str(exc).lower():
@@ -86,7 +91,8 @@ class GoldQueryExecutor:
                 stage_status = "erro"
                 raise QueryExecutionError("A consulta não pôde ser executada.") from exc
             finally:
-                connection.set_progress_handler(None, 0)
+                if not self.database.remote:
+                    connection.set_progress_handler(None, 0)
                 if trace is not None:
                     trace.record_stage(
                         "execucao_gold",

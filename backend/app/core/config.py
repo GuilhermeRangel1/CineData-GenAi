@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     tmdb_api_token: str | None = None
     genai_internal_base_url: str = "http://127.0.0.1:8001/api/v1"
     genai_internal_token: SecretStr | None = None
+
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg_for_postgres(cls, value: str) -> str:
+        scheme, separator, address = value.partition("://")
+        if scheme in {"postgres", "postgresql"}:
+            return f"postgresql+psycopg{separator}{address}"
+        return value
 
 
 @lru_cache

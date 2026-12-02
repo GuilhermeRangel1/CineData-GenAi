@@ -24,11 +24,11 @@ from app.errors import (
     QueryTimeoutError,
 )
 from app.evaluation_cases import find_evaluation_case
-from app.gold_database import GoldDatabase
+from app.gold_database import GoldDatabase, TursoGoldDatabase, unpack_packaged_gold
 from app.insight_service import InsightService
 from app.observability import QuestionTrace, get_telemetry_store
 from app.provider_router import ProviderRouter, build_provider_router, configured_providers
-from app.response_cache import ResponseCache, gold_version, make_cache_key
+from app.response_cache import ResponseCache, make_cache_key
 from app.semantic_search import SynopsisSearchIndex
 from app.sql_executor import GoldQueryExecutor
 
@@ -183,7 +183,21 @@ def get_agent_service() -> AgentService:
     settings = get_settings()
     available = configured_providers(settings)
     model = build_provider_router(settings) if available else _UnconfiguredModel()
-    database = GoldDatabase(settings.gold_database_path, settings.gold_timeout_seconds)
+    database_path = (
+        unpack_packaged_gold() if settings.packaged_gold_enabled else settings.gold_database_path
+    )
+    database = GoldDatabase(database_path, settings.gold_timeout_seconds)
+    if (
+        not settings.packaged_gold_enabled
+        and settings.gold_remote_url
+        and settings.gold_remote_token
+    ):
+        database = TursoGoldDatabase(
+            settings.gold_remote_url,
+            settings.gold_remote_token.get_secret_value(),
+            settings.gold_remote_revision,
+            settings.gold_timeout_seconds,
+        )
     executor = GoldQueryExecutor(
         database,
         timeout_seconds=settings.gold_timeout_seconds,
@@ -242,6 +256,8 @@ def answer_question(
     response: Response = None,  # type: ignore[assignment]
 ) -> QuestionResponse | JSONResponse:
     """Responde e registra a conclusão operacional sem armazenar a pergunta."""
+    if not get_settings().public_questions_enabled:
+        raise HTTPException(status_code=401, detail="Entre na sua conta para usar o chatbot.")
 
     telemetry = _new_trace(route="/questions")
     if response is not None:
@@ -305,6 +321,14 @@ def _validate_internal_token(
         raise HTTPException(status_code=401, detail="Credencial interna inválida.")
 
 
+def _reserve_daily_question() -> None:
+    limit = get_settings().daily_question_limit
+    if limit is None:
+        return
+    if not get_telemetry_store().reserve_daily_question(limit):
+        raise HTTPException(status_code=429, detail="O limite diário da demonstração foi atingido.")
+
+
 @v1_router.post("/internal/questions", response_model=QuestionResponse, tags=["internal"])
 def internal_answer_question(
     payload: QuestionRequest,
@@ -313,6 +337,7 @@ def internal_answer_question(
     owner_user_id: str | None = Header(default=None, alias="X-CineData-User-ID"),
 ) -> QuestionResponse | JSONResponse:
     """Internal backend proxy that can bind a validated account to the request."""
+    _reserve_daily_question()
 
     telemetry = _new_trace("/questions", owner_user_id)
     try:
@@ -380,7 +405,7 @@ def _answer_question(
                 ),
                 question=payload.question,
                 context=effective_context,
-                gold_revision=gold_version(service.executor.database.path),
+                gold_revision=service.executor.database.revision,
                 rules_version=rules_version,
             )
         except OSError:
@@ -523,6 +548,8 @@ async def stream_answer_question(
     service: AgentService = Depends(get_agent_service),  # noqa: B008
 ) -> StreamingResponse:
     """Entrega progresso e resultado no mesmo fluxo sem expor detalhes internos."""
+    if not get_settings().public_questions_enabled:
+        raise HTTPException(status_code=401, detail="Entre na sua conta para usar o chatbot.")
 
     return await _stream_question(payload, service, owner_user_id=None)
 
@@ -535,6 +562,7 @@ async def internal_stream_answer_question(
     owner_user_id: str | None = Header(default=None, alias="X-CineData-User-ID"),
 ) -> StreamingResponse:
     """Internal streaming proxy with owner binding from the authenticated backend."""
+    await asyncio.to_thread(_reserve_daily_question)
 
     return await _stream_question(payload, service, owner_user_id=owner_user_id)
 
