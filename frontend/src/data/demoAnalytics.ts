@@ -8,6 +8,8 @@ import type {
 
 const model = 'gemini-3.5-flash-lite'
 const route = '/questions/stream'
+const today = Date.now()
+const dayMs = 24 * 60 * 60 * 1000
 const samples = [
   { days: 0, duration: 1320, outcome: 'concluida_sem_falhas', evaluation: 'concordante' },
   { days: 1, duration: 5280, outcome: 'concluida_com_falhas', evaluation: 'divergente' },
@@ -19,8 +21,7 @@ const samples = [
 ] as const
 
 const records = samples.map((sample, index) => {
-  const start = new Date()
-  start.setUTCDate(start.getUTCDate() - sample.days)
+  const start = new Date(today - sample.days * dayMs)
   const cache = 'cache' in sample
   const timeout = sample.outcome === 'timeout'
   const recovered = sample.outcome === 'concluida_com_falhas'
@@ -87,6 +88,7 @@ export const demoAnalytics = {
     const modeled = data.flatMap(({ detail }) => detail.tentativas)
     const successes = modeled.filter(({ status }) => status === 'sucesso').length
     const cost = successes * 0.0012
+    const modelTiming = { provedor: 'gemini', modelo: model, chamadas: modeled.length, ...latency(modeled.map(({ duracao_ms }) => duracao_ms)) }
     const matches = data.filter(({ sample }) => sample.evaluation === 'concordante').length
     const divergences = data.filter(({ sample }) => sample.evaluation === 'divergente').length
     return {
@@ -104,20 +106,29 @@ export const demoAnalytics = {
           recuperadas: recovered, base: matches + divergences,
         },
         cache: { acertos: cache, taxa: cache / total, base: total },
+        latencia_por_modelo: [modelTiming],
         custo_estimado: { valor: cost, moeda: 'USD', tentativas_total: modeled.length, tentativas_com_custo: successes },
       },
-      evolucao: data.toReversed().map(({ item, sample, success, failure }) => ({
-        data: item.iniciada_em.slice(0, 10), perguntas: 1,
-        latencia_p95_ms: sample.outcome === 'timeout' ? null : sample.duration,
-        custo_estimado: item.custo_estimado, referencia_paga: item.referencia_paga,
-        moeda: 'USD', chamadas_modelo: success + failure, status_chamadas: item.status_chamadas,
-        concluidas_sem_falhas: Number(sample.outcome === 'concluida_sem_falhas'),
-        concluidas_com_falhas: Number(sample.outcome === 'concluida_com_falhas'),
-        sem_resposta: Number(sample.outcome === 'timeout'), canceladas: 0,
-      })),
+      evolucao: Array.from({ length: periodo }, (_, index) => {
+        const days = periodo - 1 - index
+        const record = data.find(({ sample }) => sample.days === days)
+        const outcome = record?.sample.outcome
+        return {
+          data: new Date(today - days * dayMs).toISOString().slice(0, 10),
+          perguntas: Number(Boolean(record)),
+          latencia_p95_ms: outcome === 'timeout' ? null : record?.sample.duration ?? null,
+          custo_estimado: record?.item.custo_estimado ?? null,
+          referencia_paga: record?.item.referencia_paga ?? null,
+          chamadas_com_referencia: record?.success ?? 0,
+          moeda: 'USD', chamadas_modelo: record?.item.chamadas_modelo ?? 0,
+          status_chamadas: record?.item.status_chamadas,
+          concluidas_sem_falhas: Number(outcome === 'concluida_sem_falhas'),
+          concluidas_com_falhas: Number(outcome === 'concluida_com_falhas'),
+          sem_resposta: Number(outcome === 'timeout'), canceladas: 0,
+        }
+      }),
       modelos: [{
-        provedor: 'gemini', modelo: model, chamadas: modeled.length, falhas_modelo: modeled.length - successes,
-        ...latency(modeled.map(({ duracao_ms }) => duracao_ms)),
+        ...modelTiming, falhas_modelo: modeled.length - successes,
         custo_estimado: cost, referencia_paga: cost, chamadas_com_referencia: successes,
         tokens_entrada: successes * 800, tokens_saida: successes * 100,
         tentativas_com_custo: successes, tentativas_total: modeled.length, moeda: 'USD',
