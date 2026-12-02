@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -12,6 +13,7 @@ class ConversationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     titulo: str = Field(default="Nova conversa", min_length=1, max_length=120)
+    operacao_id: UUID | None = None
 
 
 class ConversationUpdate(BaseModel):
@@ -45,6 +47,7 @@ class ConversationMessagesAppend(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     mensagens: list[ConversationMessageCreate] = Field(min_length=1, max_length=2)
+    operacao_id: UUID | None = None
 
 
 class ConversationMessageRead(BaseModel):
