@@ -11,6 +11,7 @@ os resultados.
 | Guia | O que você encontra |
 | --- | --- |
 | [Assistente GenAI](#assistente-genai) | Fluxo da pergunta, componentes do agente e integração com o chatbot. |
+| [Observabilidade do Chatbot](#observabilidade-do-chatbot) | Métricas operacionais e rastreamento de perguntas no painel administrativo. |
 | [Consultas obrigatórias](#cobertura-obrigatória-e-avaliações-locais) | Cobertura Q01–Q50, regras de métricas e avaliação contra referências. |
 | [Extras da atividade](#extras-propostos-na-atividade) | Guardrails, gráficos, memória, fallback, cache, avaliação e busca híbrida. |
 | [Bancos de dados](#bancos-de-dados) | Papel da Gold e do banco operacional, sincronização e cópia local do GenAI. |
@@ -67,6 +68,38 @@ também `POST /api/v1/questions/stream`, que entrega eventos de progresso e a
 resposta final no mesmo fluxo. O backend operacional guarda o histórico de
 contas autenticadas; o serviço GenAI recebe apenas o contexto resumido da
 conversa corrente.
+
+## Observabilidade do Chatbot
+
+Em **Analytics → Chatbot**, administradores acompanham o volume de perguntas,
+o tempo de resposta, as falhas e o uso do cache. O painel também mostra quantas
+perguntas tiveram os dados comparados com uma referência e quanto as chamadas
+custariam no plano pago, com base nas tarifas e nos tokens registrados.
+
+![Painel administrativo com indicadores e desfechos das perguntas](docs/images/genai/analytics-chatbot-resumo.png)
+
+*Capturas com dados de uma execução local.*
+
+<details>
+<summary>Evolução diária e uso por modelo</summary>
+
+O gráfico reúne volume, latência, estimativa no plano pago e desfechos por dia.
+A tabela mostra chamadas, falhas, tempos e consumo de tokens por modelo.
+
+![Gráfico de evolução diária e tabela de uso por modelo](docs/images/genai/analytics-chatbot-evolucao-e-modelos.png)
+
+</details>
+
+<details>
+<summary>Histórico e rastreamento de perguntas</summary>
+
+O histórico permite filtrar perguntas ou buscar pelo ID da resposta. Em
+**Ver detalhes**, o administrador pode inspecionar etapas, tentativas por modelo
+e o SQL quando disponível.
+
+![Histórico administrativo com filtros, status das chamadas e acesso aos detalhes](docs/images/genai/analytics-chatbot-historico.png)
+
+</details>
 
 ## Como uma consulta é respondida
 
