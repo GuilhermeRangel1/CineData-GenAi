@@ -237,9 +237,9 @@ export function GenAiAnalyticsDashboard({
           <div className="genai-state genai-state--error" role="alert"><h3>Não foi possível carregar o histórico.</h3><p>{historyError}</p><button type="button" className="button button-outline" onClick={retryAll}>Tentar novamente</button></div>
         ) : historyLoading && !history.length ? <HistorySkeleton /> : history.length ? (
           <>
-            <div className="genai-table-scroll genai-history-table-wrap">
+            <div className="genai-history-table-wrap">
               <table className="genai-table genai-history-table">
-                <thead><tr><th scope="col">Data e hora · ID</th><th scope="col">Modelo</th><th scope="col">Status da pergunta</th><th scope="col">Resultado</th><th scope="col">Status das chamadas</th><th scope="col">Atendida pelo cache</th><th scope="col">Duração</th><th scope="col">Tokens de entrada</th><th scope="col">Tokens de saída</th><th scope="col">Estimativa no plano pago</th><th scope="col"><span className="sr-only">Ações</span></th></tr></thead>
+                <thead><tr><th scope="col">Data e hora · ID</th><th scope="col">Modelo</th><th scope="col">Status da pergunta</th><th scope="col">Resultado</th><th scope="col">Status das chamadas</th><th scope="col">Atendida pelo cache</th><th scope="col" className="genai-history-number">Duração</th><th scope="col" className="genai-history-number">Tokens de entrada</th><th scope="col" className="genai-history-number">Tokens de saída</th><th scope="col" className="genai-history-number">Estimativa no plano pago</th><th scope="col"><span className="sr-only">Ações</span></th></tr></thead>
                 <tbody>{history.map((item) => <HistoryTableRow key={item.request_id} item={item} onOpen={() => setSelectedId(item.request_id)} />)}</tbody>
               </table>
             </div>
@@ -569,10 +569,10 @@ function HistoryTableRow({ item, onOpen }: { item: PerguntaAnalyticsGenAi; onOpe
     <td><ResultLabel result={item.resultado} /></td>
     <td><CallStatuses item={item} /></td>
     <td>{item.cache_hit ? 'Sim' : 'Não'}</td>
-    <td>{formatDuration(item.duracao_ms)}</td>
-    <td><TokenUsage value={item.tokens_entrada} known={item.tentativas_com_tokens_entrada} total={item.chamadas_modelo} /></td>
-    <td><TokenUsage value={item.tokens_saida} known={item.tentativas_com_tokens_saida} total={item.chamadas_modelo} /></td>
-    <td><PaidEstimate value={item.referencia_paga} known={item.chamadas_com_referencia} total={item.chamadas_modelo} /></td>
+    <td className="genai-history-number">{formatDuration(item.duracao_ms)}</td>
+    <td className="genai-history-number"><TokenUsage value={item.tokens_entrada} known={item.tentativas_com_tokens_entrada} total={item.chamadas_modelo} /></td>
+    <td className="genai-history-number"><TokenUsage value={item.tokens_saida} known={item.tentativas_com_tokens_saida} total={item.chamadas_modelo} /></td>
+    <td className="genai-history-number"><PaidEstimate value={item.referencia_paga} known={item.chamadas_com_referencia} total={item.chamadas_modelo} /></td>
     <td><button type="button" className="genai-detail-button" onClick={onOpen}>Ver detalhes</button></td>
   </tr>
 }
