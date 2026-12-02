@@ -9,6 +9,7 @@ dependencies = [
     "httpx>=0.27.0,<1.0.0",
     "langdetect==1.0.9",
     "pydantic-settings>=2.5.0,<3.0.0",
+    "psycopg[binary]>=3.2.0,<4.0.0",
     "sqlglot>=26.0.0,<30.0.0",
     "uvicorn[standard]>=0.32.0,<1.0.0",
 ]
@@ -26,6 +27,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]
+
+[tool.vercel]
+entrypoint = "app.main:app"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

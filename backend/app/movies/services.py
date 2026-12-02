@@ -320,10 +320,9 @@ class CatalogoFilmesService:
     def _escapar_like(valor: str) -> str:
         return valor.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
-    @classmethod
-    def _ids_busca(cls, termo, tabela, coluna_id, fallback_id, fallback_texto):
+    def _ids_busca(self, termo, tabela, coluna_id, fallback_id, fallback_texto):
         """Uses the trigram index for substrings; short searches retain LIKE semantics."""
-        if len(termo) >= 3:
+        if len(termo) >= 3 and self._session.get_bind().dialect.name == "sqlite":
             frase = '"' + termo.replace('"', '""') + '"'
             tabela_base = tabela.removesuffix("_search")
             parametro = f"termo_fts_{tabela}"
@@ -339,7 +338,7 @@ class CatalogoFilmesService:
                 .params(**{parametro: frase})
             )
 
-        escaped = cls._escapar_like(termo.casefold())
+        escaped = self._escapar_like(termo.casefold())
         return select(fallback_id).where(
             func.lower(fallback_texto).like(f"%{escaped}%", escape="\\")
         )

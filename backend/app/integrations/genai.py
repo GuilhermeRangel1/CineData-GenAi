@@ -158,7 +158,7 @@ class GenAiGateway:
         async def body() -> AsyncIterator[bytes]:
             buffer = b""
             try:
-                async for chunk in upstream.aiter_raw():
+                async for chunk in upstream.aiter_bytes():
                     buffer += chunk
                     while b"\n" in buffer:
                         line, buffer = buffer.split(b"\n", 1)

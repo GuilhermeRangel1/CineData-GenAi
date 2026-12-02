@@ -267,7 +267,25 @@ class MapaGostosService:
             sinais.append(
                 select(pessoa_scores.c.movie_id, pessoa_scores.c.score)
             )
-        if termos_sinopse:
+        if termos_sinopse and self._session.get_bind().dialect.name == "postgresql":
+            documento = func.to_tsvector(
+                text("'simple'::regconfig"), func.coalesce(DimMovie.sinopse, "")
+            )
+            consulta = func.websearch_to_tsquery(
+                text("'simple'::regconfig"), " OR ".join(f'"{termo}"' for termo in termos_sinopse)
+            )
+            busca_texto = (
+                select(
+                    DimMovie.sk_movie_id.label("movie_id"),
+                    literal(6, type_=Integer).label("score"),
+                )
+                .where(documento.bool_op("@@")(consulta))
+                .order_by(func.ts_rank(documento, consulta).desc(), DimMovie.sk_movie_id)
+                .limit(limite_candidatos)
+                .subquery()
+            )
+            sinais.append(select(busca_texto.c.movie_id, busca_texto.c.score))
+        elif termos_sinopse:
             consulta_fts = " OR ".join(f'"{termo}"' for termo in termos_sinopse)
             indice_sinopse = table(
                 "movie_synopsis_fts",
@@ -299,7 +317,7 @@ class MapaGostosService:
             .join(DimMovie, DimMovie.sk_movie_id == pontuacoes.c.movie_id)
             .where(DimMovie.sk_movie_id.not_in(ids_avaliados))
             .where(DimMovie.id_filme.not_in(excluir))
-            .group_by(pontuacoes.c.movie_id)
+            .group_by(pontuacoes.c.movie_id, DimMovie.titulo, DimMovie.sk_movie_id)
             .order_by(func.sum(pontuacoes.c.score).desc(), DimMovie.titulo, DimMovie.sk_movie_id)
             .limit(limite_candidatos)
             .subquery()
@@ -396,7 +414,7 @@ class MapaGostosService:
             .join(DimMovie, DimMovie.sk_movie_id == pontuacoes.c.movie_id)
             .where(DimMovie.sk_movie_id.not_in(ids_avaliados))
             .where(DimMovie.id_filme.not_in(excluir))
-            .group_by(pontuacoes.c.movie_id)
+            .group_by(pontuacoes.c.movie_id, DimMovie.titulo)
             .order_by(func.sum(pontuacoes.c.score).desc(), DimMovie.titulo)
             .limit(limite_candidatos)
         )

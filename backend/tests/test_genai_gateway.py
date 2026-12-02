@@ -1,5 +1,6 @@
 """HTTPX-mocked backend-to-GenAI proxy and internal read contracts."""
 
+import gzip
 import json
 
 import httpx
@@ -8,6 +9,26 @@ from pydantic import SecretStr
 
 from app.core.errors import GenAiServiceUnavailableError
 from app.integrations.genai import GenAiGateway
+
+
+@pytest.mark.asyncio
+async def test_stream_decodes_compressed_upstream() -> None:
+    event = b'{"type":"result"}\n'
+    gateway = GenAiGateway(
+        "https://genai.example/api/v1",
+        SecretStr("internal-secret"),
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(
+                200,
+                content=gzip.compress(event),
+                headers={"Content-Encoding": "gzip", "Content-Type": "application/x-ndjson"},
+            )
+        ),
+    )
+
+    response = await gateway.perguntar_stream({"question": "Teste"}, "user")
+
+    assert b"".join([chunk async for chunk in response.body_iterator]) == event
 
 
 @pytest.mark.asyncio

@@ -13,6 +13,7 @@ from app.api import get_agent_service
 from app.config import get_settings
 from app.errors import ProviderConfigurationError, ProviderTransientError, QueryTimeoutError
 from app.evaluation_cases import get_evaluation_case
+from app.gold_database import GoldDatabase
 from app.main import app
 from app.response_cache import ResponseCache
 
@@ -158,7 +159,7 @@ def test_canonical_question_reuses_public_response_without_conversation_context(
 ) -> None:
     class CanonicalAgent(AgentService):
         provider_configured = True
-        executor = SimpleNamespace(database=SimpleNamespace(path=tmp_path / "gold.db"))
+        executor = SimpleNamespace(database=GoldDatabase(tmp_path / "gold.db"))
 
         def __init__(self) -> None:
             self.calls: list[tuple] = []
@@ -177,7 +178,7 @@ def test_canonical_question_reuses_public_response_without_conversation_context(
 
     agent = CanonicalAgent()
     case = get_evaluation_case("Q01")
-    monkeypatch.setattr(api_module, "gold_version", lambda path: "gold-v1")
+    (tmp_path / "gold.db").touch()
     cache = ResponseCache(ttl_seconds=3600)
     monkeypatch.setattr(api_module, "get_canonical_response_cache", lambda: cache)
     app.dependency_overrides[get_agent_service] = lambda: agent

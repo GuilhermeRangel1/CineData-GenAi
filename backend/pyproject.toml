@@ -8,6 +8,7 @@ dependencies = [
     "uvicorn[standard]>=0.32.0",
     "sqlalchemy[asyncio]>=2.0.35",
     "aiosqlite>=0.20.0",
+    "psycopg[binary]>=3.2.0",
     "pwdlib[argon2]>=0.2.1",
     "PyJWT>=2.10.1",
     "pydantic>=2.9.0",
@@ -30,6 +31,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]
+
+[tool.vercel]
+entrypoint = "app.main:app"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

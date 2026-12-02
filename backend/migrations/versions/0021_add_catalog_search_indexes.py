@@ -44,7 +44,7 @@ def _create_triggers(table_name: str, search_name: str, column_name: str) -> Non
 def upgrade() -> None:
     bind = op.get_bind()
     if bind.dialect.name != "sqlite":
-        raise RuntimeError("Os índices trigramáticos do catálogo exigem SQLite com FTS5.")
+        return
 
     for table_name, search_name, column_name in SEARCH_TABLES:
         op.execute(
@@ -61,6 +61,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_bind().dialect.name != "sqlite":
+        return
     for _table_name, search_name, _column_name in reversed(SEARCH_TABLES):
         op.execute(f"DROP TRIGGER IF EXISTS {search_name}_au")
         op.execute(f"DROP TRIGGER IF EXISTS {search_name}_ad")

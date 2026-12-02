@@ -329,11 +329,15 @@ def _resolve_catalog_movie(
         placeholders = ", ".join("?" for _ in localized)
         id_filter = f" OR id_filme IN ({placeholders})"
     with database.connect() as connection:
-        connection.create_function("title_key", 1, _catalog_title_key)
+        title_key = "title_key(COALESCE(titulo, ''))"
+        if database.remote:
+            title_key = "cinedata_title_key"
+        else:
+            connection.create_function("title_key", 1, _catalog_title_key)
         exact_query = (
             "SELECT titulo, ano_lancamento, sinopse, id_filme, duracao_minutos, sk_movie_id "
             "FROM dim_movies "
-            f"WHERE (title_key(COALESCE(titulo, '')) = ?{id_filter}) "
+            f"WHERE ({title_key} = ?{id_filter}) "
             "AND (? IS NULL OR ano_lancamento = ?) "
             "ORDER BY ano_lancamento, sk_movie_id"
         )
@@ -352,7 +356,7 @@ def _resolve_catalog_movie(
             candidates = connection.execute(
                 "SELECT titulo, ano_lancamento, sinopse, id_filme, duracao_minutos, sk_movie_id "
                 "FROM dim_movies WHERE (? IS NULL OR ano_lancamento = ?) "
-                "AND substr(title_key(COALESCE(titulo, '')), 1, 2) = ?",
+                f"AND substr({title_key}, 1, 2) = ?",
                 (year, year, key[:2]),
             ).fetchall()
             keys = {_catalog_title_key(row[0]) for row in candidates if row[0]}
