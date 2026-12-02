@@ -1,14 +1,16 @@
 """Rotas públicas da aplicação GenAI."""
 
 import asyncio
+import hmac
 import json
 import logging
 from contextlib import nullcontext
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Any, Literal
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -24,6 +26,7 @@ from app.errors import (
 from app.evaluation_cases import find_evaluation_case
 from app.gold_database import GoldDatabase
 from app.insight_service import InsightService
+from app.observability import QuestionTrace, get_telemetry_store
 from app.provider_router import ProviderRouter, build_provider_router, configured_providers
 from app.response_cache import ResponseCache, gold_version, make_cache_key
 from app.semantic_search import SynopsisSearchIndex
@@ -82,6 +85,7 @@ class QuestionMetadata(BaseModel):
     truncated: bool
     tool_calls: int
     cached: bool = False
+    request_id: str
 
 
 class QuestionResponse(BaseModel):
@@ -98,6 +102,71 @@ def _stream_event(event_type: str, **payload: Any) -> str:
     """Serializa um evento NDJSON pequeno para consumo incremental no navegador."""
 
     return json.dumps({"type": event_type, **payload}, ensure_ascii=False) + "\n"
+
+
+def _stage_for_response(response: QuestionResponse) -> str:
+    if response.metadata.cached:
+        return "cache"
+    if response.metadata.source == "platform":
+        return "guide"
+    if response.metadata.source in {"semantic", "mixed"}:
+        return "hybrid"
+    return "preparing"
+
+
+def _finish_for_error(telemetry: QuestionTrace, content: dict[str, Any]) -> None:
+    error = content.get("error")
+    error_code = error.get("code") if isinstance(error, dict) else None
+    telemetry.final_stage = "falha"
+    telemetry.outcome = (
+        "pediu_esclarecimento" if error_code == "ambiguous_question"
+        else "fora_do_escopo" if error_code == "unsupported_question"
+        else "nao_registrado"
+    )
+    telemetry.record_error(error_code)
+    telemetry.mark_final_response()
+    telemetry.finish("timeout" if error_code == "query_timeout" else "erro")
+
+
+def _json_response_body(response: JSONResponse) -> dict[str, Any]:
+    try:
+        content = json.loads(bytes(response.body).decode("utf-8"))
+        return content if isinstance(content, dict) else {}
+    except (AttributeError, json.JSONDecodeError, UnicodeDecodeError):
+        return {}
+
+
+def _finish_for_result(
+    telemetry: QuestionTrace,
+    result: QuestionResponse | JSONResponse,
+) -> None:
+    if isinstance(result, JSONResponse):
+        _finish_for_error(telemetry, _json_response_body(result))
+        return
+    telemetry.cache_hit = result.metadata.cached
+    telemetry.final_stage = _stage_for_response(result)
+    telemetry.set_response(
+        source=result.metadata.source,
+        query_id=result.metadata.query_id,
+        filters={
+            key: value
+            for key, value in {
+                "metric": result.metadata.metric,
+                "unit": result.metadata.unit,
+                "period": result.metadata.period,
+                "population": result.metadata.population,
+            }.items()
+            if value is not None
+        },
+        outcome=(
+            "resposta_de_ajuda" if result.metadata.source == "platform"
+            else "sem_resultados" if not result.rows
+            else "com_dados"
+        ),
+        recovered=telemetry.recovered,
+    )
+    telemetry.mark_final_response()
+    telemetry.finish("sucesso")
 
 
 class _UnconfiguredModel:
@@ -170,8 +239,114 @@ def capabilities() -> dict[str, bool]:
 def answer_question(
     payload: QuestionRequest,
     service: AgentService = Depends(get_agent_service),  # noqa: B008
+    response: Response = None,  # type: ignore[assignment]
 ) -> QuestionResponse | JSONResponse:
-    """Responde uma pergunta usando o agente e a base Gold read-only."""
+    """Responde e registra a conclusão operacional sem armazenar a pergunta."""
+
+    telemetry = _new_trace(route="/questions")
+    if response is not None:
+        response.headers["X-Request-ID"] = telemetry.request_id
+    try:
+        result = _run_question(payload, service, telemetry)
+    except HTTPException as exc:
+        telemetry.final_stage = "falha"
+        telemetry.record_error(
+            "query_timeout" if exc.status_code == 504
+            else "gold_unavailable" if exc.status_code == 503
+            else "agent_error" if exc.status_code == 502
+            else "internal_error"
+        )
+        telemetry.mark_final_response()
+        telemetry.finish("timeout" if exc.status_code == 504 else "erro")
+        exc.headers = {**(exc.headers or {}), "X-Request-ID": telemetry.request_id}
+        raise
+    except Exception:
+        telemetry.final_stage = "falha"
+        telemetry.record_error("internal_error")
+        telemetry.mark_final_response()
+        telemetry.finish("erro")
+        raise
+
+    _finish_for_result(telemetry, result)
+    if isinstance(result, JSONResponse):
+        result.headers["X-Request-ID"] = telemetry.request_id
+    return result
+
+
+def _new_trace(route: str, owner_user_id: str | None = None) -> QuestionTrace:
+    settings = get_settings()
+    return QuestionTrace(
+        request_id=str(uuid4()),
+        route=route,
+        owner_user_id=owner_user_id,
+        store=get_telemetry_store(),
+        pricing_json=settings.model_pricing_json,
+    )
+
+
+def _run_question(
+    payload: QuestionRequest,
+    service: AgentService,
+    telemetry: QuestionTrace,
+) -> QuestionResponse | JSONResponse:
+    with telemetry.activate():
+        return _answer_question(payload, service, telemetry)
+
+
+def _validate_internal_token(
+    x_cinedata_internal_token: str | None = Header(default=None, alias="X-CineData-Internal-Token"),
+) -> None:
+    configured = get_settings().internal_token
+    if configured is None or not configured.get_secret_value().strip():
+        raise HTTPException(status_code=503, detail="A integração interna não está habilitada.")
+    if x_cinedata_internal_token is None or not hmac.compare_digest(
+        x_cinedata_internal_token, configured.get_secret_value()
+    ):
+        raise HTTPException(status_code=401, detail="Credencial interna inválida.")
+
+
+@v1_router.post("/internal/questions", response_model=QuestionResponse, tags=["internal"])
+def internal_answer_question(
+    payload: QuestionRequest,
+    service: AgentService = Depends(get_agent_service),  # noqa: B008
+    _: None = Depends(_validate_internal_token),
+    owner_user_id: str | None = Header(default=None, alias="X-CineData-User-ID"),
+) -> QuestionResponse | JSONResponse:
+    """Internal backend proxy that can bind a validated account to the request."""
+
+    telemetry = _new_trace("/questions", owner_user_id)
+    try:
+        result = _run_question(payload, service, telemetry)
+    except HTTPException as exc:
+        telemetry.final_stage = "falha"
+        telemetry.record_error(
+            "query_timeout" if exc.status_code == 504
+            else "gold_unavailable" if exc.status_code == 503
+            else "agent_error" if exc.status_code == 502
+            else "internal_error"
+        )
+        telemetry.mark_final_response()
+        telemetry.finish("timeout" if exc.status_code == 504 else "erro")
+        exc.headers = {**(exc.headers or {}), "X-Request-ID": telemetry.request_id}
+        raise
+    except Exception:
+        telemetry.final_stage = "falha"
+        telemetry.record_error("internal_error")
+        telemetry.mark_final_response()
+        telemetry.finish("erro")
+        raise
+    _finish_for_result(telemetry, result)
+    if isinstance(result, JSONResponse):
+        result.headers["X-Request-ID"] = telemetry.request_id
+    return result
+
+
+def _answer_question(
+    payload: QuestionRequest,
+    service: AgentService,
+    telemetry: QuestionTrace,
+) -> QuestionResponse | JSONResponse:
+    """Perform the answer work for REST and streaming routes under one ID."""
 
     context = tuple(
         ConversationContext(
@@ -187,9 +362,7 @@ def answer_question(
     fixed_case = find_evaluation_case(payload.question)
     shared_case_id = fixed_case.query_id if fixed_case is not None else None
     effective_context = () if shared_case_id else context
-    response_cache = (
-        get_canonical_response_cache() if shared_case_id else get_response_cache()
-    )
+    response_cache = get_canonical_response_cache() if shared_case_id else get_response_cache()
     if (
         (payload.conversation_id or shared_case_id)
         and isinstance(service, AgentService)
@@ -203,8 +376,7 @@ def answer_question(
             )
             cache_key = make_cache_key(
                 conversation_id=(
-                    f"fixed:{shared_case_id}"
-                    if shared_case_id else payload.conversation_id or ""
+                    f"fixed:{shared_case_id}" if shared_case_id else payload.conversation_id or ""
                 ),
                 question=payload.question,
                 context=effective_context,
@@ -213,7 +385,9 @@ def answer_question(
             )
         except OSError:
             cache_key = None
-    cached_response = response_cache.get(cache_key) if cache_key else None
+    with telemetry.stage("cache"):
+        cached_response = response_cache.get(cache_key) if cache_key else None
+    telemetry.cache_hit = cached_response is not None
 
     try:
         scope = (
@@ -222,8 +396,12 @@ def answer_question(
             and isinstance(getattr(service, "model", None), ProviderRouter)
             else nullcontext()
         )
-        with scope:
-            response = cached_response or service.answer(payload.question, effective_context)
+        if cached_response is not None:
+            response = cached_response
+            telemetry.final_stage = "cache"
+        else:
+            with scope, telemetry.stage("agente"):
+                response = service.answer(payload.question, effective_context)
     except GoldDatabaseError as exc:
         raise HTTPException(
             status_code=503, detail="A base de filmes não está disponível."
@@ -308,7 +486,7 @@ def answer_question(
             },
         )
     except AgentError as exc:
-        logger.warning("Pergunta GenAI rejeitada: %s", exc, exc_info=True)
+        logger.warning("Pergunta GenAI rejeitada (%s).", type(exc).__name__)
         raise HTTPException(
             status_code=502, detail="Não foi possível concluir a pergunta."
         ) from exc
@@ -334,6 +512,7 @@ def answer_question(
             truncated=response.truncated,
             tool_calls=response.tool_calls,
             cached=cached_response is not None,
+            request_id=telemetry.request_id,
         ),
     )
 
@@ -345,74 +524,235 @@ async def stream_answer_question(
 ) -> StreamingResponse:
     """Entrega progresso e resultado no mesmo fluxo sem expor detalhes internos."""
 
-    async def events():
-        yield _stream_event(
-            "progress",
-            stage="understanding",
-            message="Entendendo sua pergunta…",
-        )
-        yield _stream_event(
-            "progress",
-            stage="searching",
-            message="Buscando as informações certas…",
-        )
-        try:
-            response = await asyncio.to_thread(answer_question, payload, service)
-        except HTTPException as exc:
-            yield _stream_event(
-                "error",
-                status=exc.status_code,
-                error={
-                    "code": "service_error",
-                    "message": str(exc.detail),
-                    "details": None,
-                },
-            )
-            return
-        except Exception:
-            logger.exception("Falha inesperada no fluxo de progresso GenAI.")
-            yield _stream_event(
-                "error",
-                status=500,
-                error={
-                    "code": "stream_error",
-                    "message": "Não foi possível concluir a pergunta.",
-                    "details": None,
-                },
-            )
-            return
+    return await _stream_question(payload, service, owner_user_id=None)
 
-        if isinstance(response, JSONResponse):
-            content = json.loads(bytes(response.body).decode("utf-8"))
+
+@v1_router.post("/internal/questions/stream", tags=["internal"])
+async def internal_stream_answer_question(
+    payload: QuestionRequest,
+    service: AgentService = Depends(get_agent_service),  # noqa: B008
+    _: None = Depends(_validate_internal_token),
+    owner_user_id: str | None = Header(default=None, alias="X-CineData-User-ID"),
+) -> StreamingResponse:
+    """Internal streaming proxy with owner binding from the authenticated backend."""
+
+    return await _stream_question(payload, service, owner_user_id=owner_user_id)
+
+
+@v1_router.get("/internal/observability/resumo", tags=["internal"])
+async def internal_observability_summary(
+    _: None = Depends(_validate_internal_token),
+    periodo_dias: Literal["7", "30", "90"] = "30",
+) -> dict[str, Any]:
+    """Read aggregate telemetry for the authenticated CineData backend only."""
+
+    today = datetime.now(UTC).date()
+    period_days = int(periodo_dias)
+    first_day = today - (timedelta(days=period_days - 1))
+    start = datetime.combine(first_day, datetime.min.time(), UTC).isoformat(timespec="milliseconds")
+    end = datetime.combine(today + timedelta(days=1), datetime.min.time(), UTC).isoformat(
+        timespec="milliseconds"
+    )
+    store = get_telemetry_store()
+    return await asyncio.to_thread(store.summary, start=start, end=end, period_days=period_days)
+
+
+@v1_router.get("/internal/observability/perguntas", tags=["internal"])
+async def internal_observability_requests(
+    _: None = Depends(_validate_internal_token),
+    periodo_dias: Literal["7", "30", "90"] = "30",
+    rota: str | None = Query(default=None, pattern=r"^/(questions|questions/stream)$"),
+    provedor: str | None = Query(default=None, max_length=80),
+    modelo: str | None = Query(default=None, max_length=160),
+    status: Literal[
+        "sucesso", "concluida_sem_falhas", "concluida_com_falhas", "erro", "timeout",
+        "cancelada", "sem_resposta"
+    ] | None = None,
+    cache: Literal["sim", "nao"] | None = None,
+    status_chamada: Literal["sucesso", "erro", "timeout", "falha"] | None = None,
+    resultado: Literal[
+        "com_dados", "sem_resultados", "pediu_esclarecimento", "fora_do_escopo",
+        "resposta_de_ajuda", "nao_registrado",
+    ] | None = None,
+    avaliacao: Literal["avaliada", "divergente", "sem_avaliacao"] | None = None,
+    request_id: UUID | None = None,
+    pagina: int = Query(default=1, ge=1),
+    tamanho_pagina: int = Query(default=25, ge=1, le=100),
+) -> dict[str, Any]:
+    """Return bounded, newest-first request history for the admin backend."""
+
+    today = datetime.now(UTC).date()
+    first_day = today - timedelta(days=int(periodo_dias) - 1)
+    start = datetime.combine(first_day, datetime.min.time(), UTC).isoformat(timespec="milliseconds")
+    end = datetime.combine(today + timedelta(days=1), datetime.min.time(), UTC).isoformat(
+        timespec="milliseconds"
+    )
+    total, items = await asyncio.to_thread(
+        get_telemetry_store().list_requests,
+        start=start,
+        end=end,
+        route=rota,
+        provider=provedor,
+        model=modelo,
+        status=status,
+        cache_hit=cache == "sim" if cache is not None else None,
+        attempt_status=status_chamada,
+        outcome=resultado,
+        verification=avaliacao,
+        request_id=str(request_id) if request_id else None,
+        page=pagina,
+        page_size=tamanho_pagina,
+    )
+    return {
+        "pagina": pagina,
+        "tamanho_pagina": tamanho_pagina,
+        "total": total,
+        "itens": items,
+    }
+
+
+@v1_router.get("/internal/observability/perguntas/{request_id}", tags=["internal"])
+async def internal_observability_detail(
+    request_id: UUID,
+    _: None = Depends(_validate_internal_token),
+) -> dict[str, Any]:
+    detail = await asyncio.to_thread(get_telemetry_store().get_detail, str(request_id))
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Registro não encontrado.")
+    return detail
+
+
+@v1_router.get(
+    "/internal/observability/perguntas/{request_id}/detalhes-proprios",
+    tags=["internal"],
+)
+async def internal_owner_question_detail(
+    request_id: UUID,
+    _: None = Depends(_validate_internal_token),
+    owner_user_id: str = Header(min_length=1, max_length=32, alias="X-CineData-User-ID"),
+) -> dict[str, Any]:
+    detail = await asyncio.to_thread(
+        get_telemetry_store().get_owner_detail, str(request_id), owner_user_id
+    )
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Registro não encontrado.")
+    return detail
+
+
+async def _stream_question(
+    payload: QuestionRequest,
+    service: AgentService,
+    *,
+    owner_user_id: str | None,
+) -> StreamingResponse:
+    telemetry = await asyncio.to_thread(_new_trace, "/questions/stream", owner_user_id)
+
+    async def events():
+        try:
+            telemetry.mark_first_progress()
             yield _stream_event(
-                "error",
-                status=response.status_code,
-                error=content.get(
+                "progress",
+                request_id=telemetry.request_id,
+                stage="understanding",
+                message="Entendendo sua pergunta…",
+            )
+            yield _stream_event(
+                "progress",
+                request_id=telemetry.request_id,
+                stage="searching",
+                message="Buscando as informações certas…",
+            )
+            try:
+                result = await asyncio.to_thread(_run_question, payload, service, telemetry)
+            except HTTPException as exc:
+                telemetry.final_stage = "falha"
+                telemetry.record_error(
+                    "query_timeout" if exc.status_code == 504
+                    else "gold_unavailable" if exc.status_code == 503
+                    else "agent_error" if exc.status_code == 502
+                    else "internal_error"
+                )
+                telemetry.mark_final_response()
+                await asyncio.to_thread(
+                    telemetry.finish,
+                    "timeout" if exc.status_code == 504 else "erro",
+                )
+                yield _stream_event(
                     "error",
-                    {
-                        "code": "request_error",
+                    request_id=telemetry.request_id,
+                    status=exc.status_code,
+                    error={
+                        "code": "service_error",
+                        "message": str(exc.detail),
+                        "details": None,
+                    },
+                )
+                return
+            except Exception:
+                telemetry.final_stage = "falha"
+                telemetry.record_error("internal_error")
+                telemetry.mark_final_response()
+                await asyncio.to_thread(telemetry.finish, "erro")
+                logger.error("Falha inesperada no fluxo de progresso GenAI.")
+                yield _stream_event(
+                    "error",
+                    request_id=telemetry.request_id,
+                    status=500,
+                    error={
+                        "code": "stream_error",
                         "message": "Não foi possível concluir a pergunta.",
                         "details": None,
                     },
-                ),
+                )
+                return
+
+            if isinstance(result, JSONResponse):
+                content = _json_response_body(result)
+                await asyncio.to_thread(_finish_for_error, telemetry, content)
+                yield _stream_event(
+                    "error",
+                    request_id=telemetry.request_id,
+                    status=result.status_code,
+                    error=content.get(
+                        "error",
+                        {
+                            "code": "request_error",
+                            "message": "Não foi possível concluir a pergunta.",
+                            "details": None,
+                        },
+                    ),
+                )
+                return
+
+            stage = _stage_for_response(result)
+            if stage == "cache":
+                message = "Resposta recente encontrada…"
+            elif stage == "guide":
+                message = "Preparando a orientação do CineData…"
+            elif stage == "hybrid":
+                message = "Relacionando catálogo e sinopses…"
+            else:
+                message = "Organizando os dados encontrados…"
+
+            yield _stream_event(
+                "progress",
+                request_id=telemetry.request_id,
+                stage=stage,
+                message=message,
             )
-            return
-
-        if response.metadata.cached:
-            stage = "cache"
-            message = "Resposta recente encontrada…"
-        elif response.metadata.source == "platform":
-            stage = "guide"
-            message = "Preparando a orientação do CineData…"
-        elif response.metadata.source in {"semantic", "mixed"}:
-            stage = "hybrid"
-            message = "Relacionando catálogo e sinopses…"
-        else:
-            stage = "preparing"
-            message = "Organizando os dados encontrados…"
-
-        yield _stream_event("progress", stage=stage, message=message)
-        yield _stream_event("result", data=response.model_dump(mode="json"))
+            if telemetry.first_progress_ms is None:
+                telemetry.mark_first_progress()
+            telemetry.mark_final_response()
+            await asyncio.to_thread(_finish_for_result, telemetry, result)
+            yield _stream_event(
+                "result",
+                request_id=telemetry.request_id,
+                data=result.model_dump(mode="json"),
+            )
+        finally:
+            if not telemetry._finished:
+                telemetry.final_stage = "cancelada"
+                await asyncio.to_thread(telemetry.finish, "cancelada")
 
     return StreamingResponse(
         events(),
@@ -420,5 +760,6 @@ async def stream_answer_question(
         headers={
             "Cache-Control": "no-cache, no-transform",
             "X-Accel-Buffering": "no",
+            "X-Request-ID": telemetry.request_id,
         },
     )

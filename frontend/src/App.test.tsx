@@ -7,11 +7,69 @@ import type { FilmeDetalhe } from './types/api'
 
 vi.mock('./components/Hero', () => ({ Hero: () => <div>Destaque editorial</div> }))
 
+const storedAdmin = {
+  id: 'admin',
+  email: 'admin@example.com',
+  nome: 'Admin',
+  role: 'admin',
+  created_at: '2026-09-25T12:00:00Z',
+}
+
+const emptyCatalog = { itens: [], meta: { pagina: 1, tamanho_pagina: 12, total_itens: 0, total_paginas: 0 } }
+const invalidSession = { codigo: 'TOKEN_INVALIDO', mensagem: 'É necessário iniciar uma sessão válida para esta operação.' }
+
+it('abre como visitante na primeira visita e oferece login manual', async () => {
+  localStorage.removeItem('cinedata.session')
+  const fetcher = vi.fn((url: string) => {
+    if (new URL(url).pathname.endsWith('/filmes')) return json(emptyCatalog)
+    throw new Error(`Requisição não esperada: ${url}`)
+  })
+  vi.stubGlobal('fetch', fetcher)
+  render(<App />)
+  await screen.findByText('Nenhuma história por aqui. Ainda.')
+  expect(screen.queryByRole('button', { name: 'Abrir seu perfil' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: /^Entrar$/ }))
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  expect(fetcher.mock.calls.every(([url]) => !url.includes('/auth/'))).toBe(true)
+})
+
+it('mantém o avatar oculto enquanto valida e descarta a sessão antiga se o servidor rejeitar o token', async () => {
+  localStorage.setItem('cinedata.session', JSON.stringify({
+    token: 'token-antigo',
+    usuario: { ...storedAdmin, avatar_url: '/avatar.png' },
+  }))
+  let respond!: (response: Response) => void
+  const validation = new Promise<Response>((resolve) => { respond = resolve })
+  vi.stubGlobal('fetch', vi.fn((url: string) =>
+    url.endsWith('/auth/sessao') ? validation : json(emptyCatalog)))
+  render(<App />)
+  expect(screen.queryByRole('button', { name: 'Abrir seu perfil' })).not.toBeInTheDocument()
+  respond(await json(invalidSession, 401))
+  await waitFor(() => expect(localStorage.getItem('cinedata.session')).toBeNull())
+  expect(screen.getByRole('button', { name: /^Entrar$/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Analytics' })).not.toBeInTheDocument()
+})
+
+it('fecha o perfil e volta ao estado visitante quando o token perde validade depois de validado', async () => {
+  localStorage.setItem('cinedata.session', JSON.stringify({ token: 'token-expirado-depois', usuario: storedAdmin }))
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (url.endsWith('/auth/sessao')) return json(storedAdmin)
+    if (url.endsWith('/auth/perfil')) return json(invalidSession, 401)
+    return json(emptyCatalog)
+  }))
+  render(<App />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Abrir seu perfil' }))
+  expect(await screen.findByRole('button', { name: /^Entrar$/ })).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(localStorage.getItem('cinedata.session')).toBeNull()
+})
+
 it('completa cadastro, edição, avaliação e exclusão atualizando todas as listas sem recarregar a página', async () => {
   let current: FilmeDetalhe | null = null
   const fetcher = vi.fn((url: string, init?: RequestInit) => {
     const path = new URL(url).pathname
     const body = init?.body ? JSON.parse(String(init.body)) : {}
+    if (path.endsWith('/auth/sessao')) return json(storedAdmin)
     if (path.endsWith('/minha-avaliacao')) return json(null)
     if (init?.method === 'POST' && path.endsWith('/avaliacoes')) {
       const review = { ...body, id: 'r', criada_em: '2026-09-24T12:00:00Z' }

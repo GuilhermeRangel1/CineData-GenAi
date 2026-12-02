@@ -12,6 +12,7 @@ from app.errors import ProviderConfigurationError
 from app.evaluation_cases import MANDATORY_EVALUATIONS
 from app.evaluation_paraphrases import EVALUATION_PARAPHRASES
 from app.gold_database import EXPECTED_TABLES, GoldDatabase
+from app.observability import QuestionTrace, TelemetryStore
 from app.semantic_search import SynopsisSearchIndex
 from app.sql_executor import GoldQueryExecutor
 
@@ -363,7 +364,8 @@ GROUP BY m.ano_lancamento ORDER BY m.ano_lancamento ASC
     assert len(model.calls) == 1
 
 
-def test_tmdb_imdb_divergence_uses_model_sql(tmp_path) -> None:
+@pytest.mark.parametrize(("order", "status"), [("DESC", "sucesso"), ("ASC", "erro")])
+def test_tmdb_imdb_divergence_uses_model_sql(tmp_path, order, status) -> None:
     database_path = tmp_path / "gold.db"
     with sqlite3.connect(database_path) as connection:
         connection.execute("CREATE TABLE dim_movies (sk_movie_id TEXT, titulo TEXT)")
@@ -379,7 +381,7 @@ def test_tmdb_imdb_divergence_uses_model_sql(tmp_path) -> None:
             "INSERT INTO fact_movies_performance VALUES (?, ?, ?, ?, ?)",
             (("m1", 7.5, 10, 6.0, 12), ("m2", 9.0, 20, 4.0, 14), ("m3", 8.0, 0, 2.0, 5)),
         )
-    model = FakeModel([ModelTurn(tool_call=ToolCall("run_sql", {"sql": """
+    model = FakeModel([ModelTurn(tool_call=ToolCall("run_sql", {"sql": f"""
 SELECT m.sk_movie_id, m.titulo,
        ABS(f.nota_tmdb - f.nota_imdb) AS divergencia,
        f.nota_tmdb, f.qtd_tmdb, f.nota_imdb, f.qtd_imdb
@@ -387,13 +389,25 @@ FROM fact_movies_performance AS f
 JOIN dim_movies AS m ON m.sk_movie_id = f.sk_movie_id
 WHERE f.nota_tmdb IS NOT NULL AND f.qtd_tmdb > 0
   AND f.nota_imdb IS NOT NULL AND f.qtd_imdb > 0
-ORDER BY divergencia DESC, m.titulo COLLATE NOCASE, m.sk_movie_id
+ORDER BY divergencia {order}, m.titulo COLLATE NOCASE, m.sk_movie_id
 LIMIT 10
 """}))])
 
-    response = AgentService(
-        model, GoldQueryExecutor(GoldDatabase(database_path))
-    ).answer("Em quais filmes há maior divergência entre as notas TMDB e IMDb?")
+    store = TelemetryStore(tmp_path / "precision.sqlite3")
+    trace = QuestionTrace(request_id="precision", route="/questions", store=store)
+    with trace.activate():
+        response = AgentService(
+            model, GoldQueryExecutor(GoldDatabase(database_path))
+        ).answer("Em quais filmes há maior divergência entre as notas TMDB e IMDb?")
+    trace.finish("sucesso")
+    detail = store.get_detail(trace.request_id)
+    assert detail is not None
+    checks = [
+        stage["status"]
+        for stage in detail["etapas"]
+        if stage["nome"] == "validacao_referencia"
+    ]
+    assert checks == [status]
 
     assert [row["titulo"] for row in response.rows] == ["Maior", "Menor"]
     assert response.rows[0]["divergencia"] == 5.0

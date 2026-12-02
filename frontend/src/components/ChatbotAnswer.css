@@ -1,0 +1,106 @@
+.chatbot-result.chatbot-result--conversation {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.chatbot-result--conversation .chatbot-result-answer {
+  max-width: 72ch;
+  margin: 0;
+  color: #e9eeec;
+  font-size: 16px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.chatbot-result--conversation .chatbot-result-heading {
+  margin-top: 8px;
+}
+
+.chatbot-result--conversation .chatbot-result-kind {
+  margin: 0 0 7px;
+  color: #93c9ba;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.chatbot-result--conversation.chatbot-result--empty .chatbot-result-kind {
+  color: #c7bd92;
+}
+
+.chatbot-result--conversation .chatbot-answer-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 9px;
+}
+
+.chatbot-result--conversation .chatbot-copy-answer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 8px 5px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #aebfba;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chatbot-result--conversation .chatbot-copy-answer:hover {
+  background: #a0edda12;
+  color: #e3f4ef;
+}
+
+.chatbot-result--conversation .chatbot-copy-answer:focus-visible {
+  outline: 2px solid #a0edda;
+  outline-offset: 2px;
+}
+
+.chatbot-result--conversation .chatbot-copy-answer svg {
+  width: 15px;
+  height: 15px;
+}
+
+.chatbot-result--conversation .chatbot-copy-answer-status {
+  color: #a9c0bd;
+  font-size: 11px;
+}
+
+.chatbot-result--conversation .chatbot-result-data-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px;
+  color: #a9c0bd;
+  font-size: 12px;
+}
+
+.chatbot-result--conversation .chatbot-chart-card {
+  margin-top: 16px;
+}
+
+.chatbot-result--conversation .chatbot-insights {
+  margin-top: 16px;
+}
+
+.chatbot-result--conversation .chatbot-result-data {
+  margin-top: 16px;
+}
+
+.chatbot-result--conversation .chatbot-result-note {
+  max-width: 76ch;
+  font-size: 13px;
+}
+
+@media (max-width: 520px) {
+  .chatbot-result--conversation .chatbot-result-answer {
+    font-size: 15px;
+  }
+}

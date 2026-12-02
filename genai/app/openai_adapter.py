@@ -59,6 +59,11 @@ class OpenAICompatibleModel:
             message = data["choices"][0]["message"]
             if not isinstance(message, dict):
                 raise ValueError("Mensagem inválida")
+            usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+            input_tokens = self._token_count(usage.get("prompt_tokens"))
+            output_tokens = self._token_count(usage.get("completion_tokens"))
+            model_name = data.get("model")
+            model_name = model_name if isinstance(model_name, str) else self.model
             calls = message.get("tool_calls") or []
             if calls:
                 if len(calls) != 1:
@@ -74,10 +79,22 @@ class OpenAICompatibleModel:
                     not isinstance(arguments.get("sql"), str) or not arguments["sql"].strip()
                 ):
                     raise ValueError("SQL ausente ou inválido")
-                return ModelTurn(tool_call=ToolCall(function["name"], arguments))
+                return ModelTurn(
+                    tool_call=ToolCall(function["name"], arguments),
+                    provider=self.provider,
+                    model=model_name,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                )
             answer = message.get("content")
             if isinstance(answer, str) and answer.strip():
-                return ModelTurn(answer=answer)
+                return ModelTurn(
+                    answer=answer,
+                    provider=self.provider,
+                    model=model_name,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                )
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ProviderTransientError("O provedor retornou conteúdo inválido.") from exc
         raise ProviderTransientError("O provedor não retornou conteúdo utilizável.")
@@ -92,6 +109,10 @@ class OpenAICompatibleModel:
                     headers={"Authorization": f"Bearer {self._api_key}"},
                     timeout=timeout_seconds,
                 )
+
+    @staticmethod
+    def _token_count(value: Any) -> int | None:
+        return value if isinstance(value, int) and value >= 0 else None
 
     @staticmethod
     def _messages(messages: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:

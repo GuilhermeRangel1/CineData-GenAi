@@ -20,8 +20,9 @@ fileiras, cards, catálogo e detalhes. O cliente HTTP fica em
 - Respostas de catálogo e detalhes são mantidas por até um minuto no cache em
   memória do cliente. Qualquer cadastro, edição, exclusão ou avaliação limpa
   esse cache antes de as consultas serem atualizadas, evitando dados obsoletos.
-- Cadastro, login e encerramento de sessão locais pelo cabeçalho. A sessão JWT
-  é mantida no navegador e enviada nas escritas da API.
+- Cadastro, login e encerramento de sessão locais pelo cabeçalho. Ao abrir a
+  aplicação, o servidor valida a sessão salva antes de exibir o perfil. Se o
+  token for rejeitado, o cabeçalho volta a oferecer o login manual.
 - Perfil próprio editável com avatar, além de perfis públicos com avaliações
   recentes, listas públicas, comunidades e contagem de amizades. Perfis públicos
   mostram até seis filmes de cada lista como prévia; clicar no nome abre a lista

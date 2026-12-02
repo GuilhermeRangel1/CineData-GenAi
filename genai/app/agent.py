@@ -28,6 +28,7 @@ from app.evaluation_cases import (
 from app.evaluation_runner import EvaluationMismatch, compare_rows
 from app.gold_database import EXPECTED_TABLES
 from app.insight_service import InsightService
+from app.observability import current_trace
 from app.question_guard import rejection_message
 from app.result_summary import summarize_result
 from app.revenue_investigation import (
@@ -2120,6 +2121,9 @@ class AgentService:
                     else:
                         first_turn = self.model.complete(retry_messages, (RUN_SQL_TOOL,))
             except Exception as exc:
+                model_seconds = time.perf_counter() - model_started_at
+                if trace := current_trace():
+                    trace.record_stage("geracao_modelo", model_seconds, "erro")
                 status = getattr(exc, "status_code", getattr(exc, "code", None))
                 try:
                     transient_status = int(status) in {408, 429, 500, 502, 503, 504}
@@ -2142,6 +2146,10 @@ class AgentService:
                 )
                 query_source = "reference"
             model_seconds = time.perf_counter() - model_started_at
+            if trace := current_trace():
+                trace.record_stage("geracao_modelo", model_seconds)
+                if first_turn.tool_call is not None:
+                    trace.record_stage("geracao_sql", model_seconds)
             if first_turn.tool_call is None:
                 clarification = self._extract_clarification(first_turn.answer)
                 if clarification and reference_fallback is None:
@@ -2174,14 +2182,22 @@ class AgentService:
         attempts = [query]
         if reference_fallback is not None and query != reference_fallback:
             attempts.append(reference_fallback)
+        had_query_candidate_failure = False
         query_started_at = time.perf_counter()
         for candidate in attempts:
+            verification_started_at = None
             try:
+                validated_query = validate_sql(candidate, max_rows=self.max_rows)
+                if candidate != reference_fallback and (trace := current_trace()):
+                    trace.record_generated_sql(candidate)
                 result = (
                     reference_future.result()
                     if candidate == reference_fallback and reference_future is not None
-                    else self.executor.execute(validate_sql(candidate, max_rows=self.max_rows))
+                    else self.executor.execute(validated_query)
                 )
+                verifying_model = query_source == "model" and candidate != reference_fallback
+                if verifying_model and reference_future is not None:
+                    verification_started_at = time.perf_counter()
                 if evaluation_case and result.columns != evaluation_case.expected_columns:
                     raise EvaluationMismatch(
                         f"A consulta não retornou as colunas obrigatórias da métrica "
@@ -2190,12 +2206,23 @@ class AgentService:
                 if reference_fallback is not None and candidate != reference_fallback:
                     expected = reference_future.result()
                     compare_rows(result.rows, expected.rows)
+                if verification_started_at is not None and (trace := current_trace()):
+                    trace.record_stage(
+                        "validacao_referencia", time.perf_counter() - verification_started_at
+                    )
                 query = candidate
                 if candidate != attempts[0]:
                     query_source = "reference"
                 break
             except (SqlValidationError, QueryExecutionError, QueryTimeoutError,
                     EvaluationMismatch) as exc:
+                had_query_candidate_failure = True
+                if (verification_started_at is not None and isinstance(exc, EvaluationMismatch)
+                        and (trace := current_trace())):
+                    trace.record_stage(
+                        "validacao_referencia", time.perf_counter() - verification_started_at,
+                        "erro",
+                    )
                 if query_source == "model" and isinstance(
                     exc, (SqlValidationError, QueryExecutionError)
                 ):
@@ -2218,6 +2245,7 @@ class AgentService:
                             "Preserve a métrica e os filtros solicitados."
                         ),
                     }]
+                    repair_verification_started_at = None
                     try:
                         if callable(complete_for_complexity):
                             repaired = complete_for_complexity(
@@ -2231,20 +2259,43 @@ class AgentService:
                         repair_sql = repair_call.arguments.get("sql")
                         if not isinstance(repair_sql, str):
                             raise AgentError("SQL de correção inválido.")
+                        validated_repair = validate_sql(repair_sql, max_rows=self.max_rows)
+                        if trace := current_trace():
+                            trace.record_generated_sql(repair_sql)
                         repaired_result = self.executor.execute(
-                            validate_sql(repair_sql, max_rows=self.max_rows)
+                            validated_repair
                         )
+                        if reference_future is not None:
+                            repair_verification_started_at = time.perf_counter()
                         if (evaluation_case
                                 and repaired_result.columns != evaluation_case.expected_columns):
                             raise EvaluationMismatch("Colunas da correção incompatíveis.")
                         if reference_future is not None:
                             compare_rows(repaired_result.rows, reference_future.result().rows)
+                            if trace := current_trace():
+                                trace.record_stage(
+                                    "validacao_referencia",
+                                    time.perf_counter() - repair_verification_started_at,
+                                )
                         result = repaired_result
                         query = repair_sql
                         query_source = "model_repaired"
                         break
-                    except (AgentError, SqlValidationError, QueryExecutionError,
-                            QueryTimeoutError, EvaluationMismatch, ProviderTransientError):
+                    except (
+                        AgentError,
+                        SqlValidationError,
+                        QueryExecutionError,
+                        QueryTimeoutError,
+                        EvaluationMismatch,
+                        ProviderTransientError,
+                    ) as repair_error:
+                        if (repair_verification_started_at is not None
+                                and isinstance(repair_error, EvaluationMismatch)
+                                and (trace := current_trace())):
+                            trace.record_stage(
+                                "validacao_referencia",
+                                time.perf_counter() - repair_verification_started_at, "erro",
+                            )
                         logger.info("A tentativa de correção SQL não produziu resultado válido.")
                 if candidate != attempts[-1]:
                     logger.warning(
@@ -2258,7 +2309,7 @@ class AgentService:
                     raise
                 if isinstance(exc, EvaluationMismatch):
                     raise AgentError(str(exc)) from exc
-                logger.warning("Consulta GenAI rejeitada: %s", exc)
+                logger.warning("Consulta GenAI rejeitada (%s).", type(exc).__name__)
                 raise AgentError("A consulta solicitada não pôde ser executada.") from exc
         query_seconds = time.perf_counter() - query_started_at
 
@@ -2372,6 +2423,22 @@ class AgentService:
             limitations=limitations,
             source="mixed" if mixed_intent or semantic_matches else "gold",
         )
+        if trace := current_trace():
+            trace.set_response(
+                source=response.source,
+                query_id=response.query_id,
+                filters={
+                    key: value
+                    for key, value in {
+                        "metric": response.metric,
+                        "unit": response.unit,
+                        "period": response.period,
+                        "population": response.population,
+                    }.items()
+                    if value is not None
+                },
+                recovered=bool(trace.failed_provider or had_query_candidate_failure),
+            )
         insight_started_at = time.perf_counter()
         if "margem" in result.columns:
             response = replace(response, insights=analytical_insights(response.rows))
@@ -2422,6 +2489,8 @@ class AgentService:
             response = replace(
                 response, insights=insights,
             )
+        if trace := current_trace():
+            trace.record_stage("montagem_resposta", time.perf_counter() - insight_started_at)
         logger.info(
             "GenAI question completed model_seconds=%.3f query_seconds=%.3f "
             "insight_seconds=%.3f total_seconds=%.3f returned_rows=%d "

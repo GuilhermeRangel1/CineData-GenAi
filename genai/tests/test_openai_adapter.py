@@ -72,6 +72,25 @@ def test_http_status_preserved_for_router():
     assert caught.value.response.status_code == 429
 
 
+def test_reported_usage_and_actual_model_are_normalized() -> None:
+    model = make_model(
+        lambda _: httpx.Response(
+            200,
+            json={
+                "model": "test-model-revision",
+                "usage": {"prompt_tokens": 13, "completion_tokens": 5},
+                "choices": [{"message": {"content": "Resposta."}}],
+            },
+        )
+    )
+    result = model.complete([], [])
+
+    assert result.provider == "groq"
+    assert result.model == "test-model-revision"
+    assert result.input_tokens == 13
+    assert result.output_tokens == 5
+
+
 def test_timeout_is_forwarded_and_openrouter_does_not_select_extra_models():
     def handler(request):
         assert request.extensions["timeout"]["read"] == 2

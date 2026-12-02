@@ -11,6 +11,7 @@ os resultados.
 | Guia | O que você encontra |
 | --- | --- |
 | [Assistente GenAI](#assistente-genai) | Fluxo da pergunta, componentes do agente e integração com o chatbot. |
+| [Observabilidade do Chatbot](#observabilidade-do-chatbot) | Métricas operacionais e rastreamento de perguntas no painel administrativo. |
 | [Consultas obrigatórias](#cobertura-obrigatória-e-avaliações-locais) | Cobertura Q01–Q50, regras de métricas e avaliação contra referências. |
 | [Extras da atividade](#extras-propostos-na-atividade) | Guardrails, gráficos, memória, fallback, cache, avaliação e busca híbrida. |
 | [Bancos de dados](#bancos-de-dados) | Papel da Gold e do banco operacional, sincronização e cópia local do GenAI. |
@@ -67,6 +68,38 @@ também `POST /api/v1/questions/stream`, que entrega eventos de progresso e a
 resposta final no mesmo fluxo. O backend operacional guarda o histórico de
 contas autenticadas; o serviço GenAI recebe apenas o contexto resumido da
 conversa corrente.
+
+## Observabilidade do Chatbot
+
+Em **Analytics → Chatbot**, administradores acompanham o volume de perguntas,
+o tempo de resposta, as falhas e o uso do cache. O painel também mostra quantas
+perguntas tiveram os dados comparados com uma referência e quanto as chamadas
+custariam no plano pago, com base nas tarifas e nos tokens registrados.
+
+![Painel administrativo com indicadores e desfechos das perguntas](docs/images/genai/analytics-chatbot-resumo.png)
+
+*Capturas com dados de uma execução local.*
+
+<details>
+<summary>Evolução diária e uso por modelo</summary>
+
+O gráfico reúne volume, latência, estimativa no plano pago e desfechos por dia.
+A tabela mostra chamadas, falhas, tempos e consumo de tokens por modelo.
+
+![Gráfico de evolução diária e tabela de uso por modelo](docs/images/genai/analytics-chatbot-evolucao-e-modelos.png)
+
+</details>
+
+<details>
+<summary>Histórico e rastreamento de perguntas</summary>
+
+O histórico permite filtrar perguntas ou buscar pelo ID da resposta. Em
+**Ver detalhes**, o administrador pode inspecionar etapas, tentativas por modelo
+e o SQL quando disponível.
+
+![Histórico administrativo com filtros, status das chamadas e acesso aos detalhes](docs/images/genai/analytics-chatbot-historico.png)
+
+</details>
 
 ## Como uma consulta é respondida
 
@@ -250,20 +283,21 @@ ou identificadores internos.
 
 ### Capturas da interface
 
-Evolução da nota média do IMDb. Em respostas com dados, o botão **Baixar CSV**
-exporta todas as linhas retornadas junto do contexto da análise. Quando a resposta
-tem gráfico, **Baixar PNG** gera uma imagem da visualização com título, métrica,
-unidade, período e recorte aplicados:
+As duas interfaces mostram a mesma conversa, com um gráfico que compara o lucro
+total dos filmes do catálogo entre 2022 e 2023. O ícone de aparência no cabeçalho
+alterna entre elas.
 
-![Chatbot exibindo gráfico de linha da nota IMDb média por ano](docs/images/genai/chatbot-grafico-linha.png)
+**Interface Moderna**
 
-Distribuição dos filmes por gênero, com insights gerados a partir dos resultados:
+![Interface Moderna com histórico lateral e gráfico de lucro total por ano](docs/images/genai/chatbot-interface-moderna.png)
 
-![Chatbot exibindo gráfico de rosca e insights sobre filmes por gênero](docs/images/genai/chatbot-grafico-rosca-insights.png)
+**Interface Clássica**
 
-Painel Ajuda, que reúne as consultas obrigatórias organizadas por tema:
+![Interface Clássica com mascote, histórico e gráfico de lucro total por ano](docs/images/genai/chatbot-interface-classica.png)
 
-![Painel Ajuda do chatbot com perguntas sugeridas](docs/images/genai/chatbot-ajuda-consultas.png)
+**Baixar CSV** exporta os dados retornados junto do contexto da análise.
+Quando há gráfico, **Baixar PNG** exporta a visualização com título, métrica,
+unidade, período e recorte aplicados.
 
 ### Gráficos
 
@@ -435,6 +469,11 @@ git lfs pull
 
 O download precisa ocorrer fora do contêiner porque a imagem não recebe a
 pasta `.git` nem as credenciais Git da pessoa que clonou o repositório.
+
+Para habilitar **Analytics → Chatbot**, defina `GENAI_INTERNAL_TOKEN` no
+`.env` da raiz antes de subir o Compose. Use um valor aleatório exclusivo.
+O Compose repassa o mesmo token ao backend e ao GenAI. Veja a
+[configuração da API de observabilidade](docs/genai/observability-api.md).
 
 O Compose usa `pull_policy: build`, construindo as imagens locais antes da
 subida. Ele prepara o banco operacional, aplica as migrações e inicia o GenAI

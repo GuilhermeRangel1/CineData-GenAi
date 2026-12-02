@@ -1,6 +1,6 @@
 """Tipos internos para o contrato de tool calling do agente."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 
@@ -28,6 +28,10 @@ class ModelTurn:
 
     answer: str | None = None
     tool_call: ToolCall | None = None
+    provider: str | None = field(default=None, compare=False)
+    model: str | None = field(default=None, compare=False)
+    input_tokens: int | None = field(default=None, compare=False)
+    output_tokens: int | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

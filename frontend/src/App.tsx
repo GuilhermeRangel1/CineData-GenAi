@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Hero } from './components/Hero'
 import { Icon } from './components/Icon'
 import { MovieDetail } from './components/MovieDetail'
@@ -14,12 +14,13 @@ import { FriendshipHub } from './components/FriendshipHub'
 import { AnalyticsDashboard } from './components/AnalyticsDashboard'
 import { TasteMap } from './components/TasteMap'
 import { ChatbotHub } from './components/ChatbotHub'
-import { atualizarUsuarioSessao, carregarSessao, encerrarSessao, salvarSessao, type Sessao } from './auth/session'
-import { entrarComoAdministradorDeTeste, obterMapaGostos } from './api/client'
+import { atualizarUsuarioSessao, carregarSessao, encerrarSessao, SESSION_INVALIDATED_EVENT, type Sessao } from './auth/session'
+import { obterMapaGostos, obterUsuarioDaSessao } from './api/client'
 import './App.css'
 
 function App() {
   const [page, setPage] = useState<'home' | 'lists' | 'friends' | 'communities' | 'analytics' | 'taste-map' | 'chatbot'>('home')
+  const [chatbotVisitado, setChatbotVisitado] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [genre, setGenre] = useState('')
   const [catalogVersion, setCatalogVersion] = useState(0)
@@ -27,24 +28,32 @@ function App() {
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
-  const [session, setSession] = useState<Sessao | null>(() => carregarSessao())
+  const [session, setSession] = useState<Sessao | null>(null)
   const [authMode, setAuthMode] = useState<'login' | 'cadastro' | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)
   const refresh = () => setRevision((value) => value + 1)
-  useEffect(() => {
-    if (import.meta.env.VITE_DEMO_MODE !== 'true') return
-    const sessaoAtual = carregarSessao()
-    if (sessaoAtual && sessaoAtual.usuario.role !== 'admin') return
-    let ativo = true
-    void entrarComoAdministradorDeTeste()
-      .then((response) => {
-        if (ativo) setSession(salvarSessao(response))
-      })
-      .catch(() => undefined)
-    return () => {
-      ativo = false
-    }
+  const resetSession = useCallback(() => {
+    setSession(null)
+    setProfileOpen(false)
+    setCreating(false)
+    setPage((current) => current === 'analytics' || current === 'taste-map' ? 'home' : current)
   }, [])
+  useEffect(() => {
+    window.addEventListener(SESSION_INVALIDATED_EVENT, resetSession)
+    const token = carregarSessao()?.token
+    const controller = new AbortController()
+    if (token) {
+      void obterUsuarioDaSessao(controller.signal).then((usuario) => {
+        if (!controller.signal.aborted && carregarSessao()?.token === token) {
+          setSession(atualizarUsuarioSessao(usuario))
+        }
+      }).catch(() => undefined)
+    }
+    return () => {
+      controller.abort()
+      window.removeEventListener(SESSION_INVALIDATED_EVENT, resetSession)
+    }
+  }, [resetSession])
   function showHome() {
     setPage('home')
   }
@@ -80,7 +89,10 @@ function App() {
           <button type="button" aria-current={page === 'lists' ? 'page' : undefined} onClick={showLists}>Minhas listas</button>
           <button type="button" aria-current={page === 'friends' ? 'page' : undefined} onClick={() => setPage('friends')}>Amigos</button>
           <button type="button" aria-current={page === 'communities' ? 'page' : undefined} onClick={() => setPage('communities')}>Comunidades</button>
-          <button type="button" aria-current={page === 'chatbot' ? 'page' : undefined} onClick={() => setPage('chatbot')}>Chatbot</button>
+          <button type="button" aria-current={page === 'chatbot' ? 'page' : undefined} onClick={() => {
+            setChatbotVisitado(true)
+            setPage('chatbot')
+          }}>Chatbot</button>
           {session && <button type="button" aria-current={page === 'taste-map' ? 'page' : undefined} onPointerEnter={anteciparMapaGostos} onFocus={anteciparMapaGostos} onClick={() => setPage('taste-map')}>Mapa de gostos</button>}
           {session?.usuario.role === 'admin' && <button type="button" aria-current={page === 'analytics' ? 'page' : undefined} onClick={() => setPage('analytics')}>Analytics</button>}
         </nav>
@@ -110,7 +122,7 @@ function App() {
               className="text-button"
               onClick={() => {
                 encerrarSessao()
-                setSession(null)
+                resetSession()
               }}
             >
               Sair
@@ -174,10 +186,8 @@ function App() {
           onLoginRequested={() => setAuthMode('login')}
           onOpenMovie={setSelected}
         />
-      ) : page === 'chatbot' ? (
-        <ChatbotHub isAdmin={session?.usuario.role === 'admin'} isAuthenticated={Boolean(session)} />
-      ) : page === 'analytics' ? (
-        <AnalyticsDashboard onOpenMovie={setSelected} />
+      ) : page === 'chatbot' ? null : page === 'analytics' ? (
+        <AnalyticsDashboard onOpenMovie={setSelected} isAdmin={session?.usuario.role === 'admin'} />
       ) : page === 'taste-map' ? (
         <TasteMap onOpenMovie={setSelected} revision={revision} />
       ) : (
@@ -189,6 +199,12 @@ function App() {
             onOpenMovie={setSelected}
           />
         </main>
+      )}
+      {chatbotVisitado && (
+        <div hidden={page !== 'chatbot'}>
+          <ChatbotHub key={session?.usuario.id ?? 'visitante'} isAdmin={session?.usuario.role === 'admin'}
+            isAuthenticated={Boolean(session)} visible={page === 'chatbot'} />
+        </div>
       )}
       <footer className="footer">
         <a className="footer-brand" href="#inicio" onClick={showHome}>

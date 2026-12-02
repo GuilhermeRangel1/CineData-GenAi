@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +22,8 @@ class Settings(BaseSettings):
     initial_admin_name: str | None = None
     initial_admin_password: str | None = None
     tmdb_api_token: str | None = None
+    genai_internal_base_url: str = "http://127.0.0.1:8001/api/v1"
+    genai_internal_token: SecretStr | None = None
 
 
 @lru_cache

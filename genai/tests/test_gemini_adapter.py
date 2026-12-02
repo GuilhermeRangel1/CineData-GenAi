@@ -117,6 +117,23 @@ def test_adapter_normalizes_final_text_without_network() -> None:
     assert result == ModelTurn(answer="Resposta final")
 
 
+def test_adapter_preserves_reported_usage_and_model_for_telemetry() -> None:
+    response = SimpleNamespace(
+        candidates=[],
+        text="Resposta final",
+        usage_metadata=SimpleNamespace(
+            prompt_token_count=21, candidates_token_count=8, thoughts_token_count=5
+        ),
+    )
+
+    result = GeminiToolCallingModel._normalize_response(response, "gemini-test-model")
+
+    assert result.provider == "gemini"
+    assert result.model == "gemini-test-model"
+    assert result.input_tokens == 21
+    assert result.output_tokens == 13
+
+
 def test_adapter_uses_fallback_once_for_a_retryable_provider_failure() -> None:
     class RateLimitError(RuntimeError):
         status_code = 429
