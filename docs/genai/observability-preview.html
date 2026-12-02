@@ -63,5 +63,3 @@ desktop.addEventListener('click',()=>setView(false));phone.addEventListener('cli
 const backdrop=document.getElementById('backdrop');let returnFocus=null;document.querySelectorAll('[data-open]').forEach(button=>button.addEventListener('click',()=>{returnFocus=button;backdrop.classList.add('open');backdrop.querySelector('.close').focus()}));function closeDialog(){backdrop.classList.remove('open');if(returnFocus?.isConnected)returnFocus.focus()}backdrop.querySelector('.close').addEventListener('click',closeDialog);backdrop.addEventListener('click',event=>{if(event.target===backdrop)closeDialog()});document.addEventListener('keydown',event=>{if(event.key==='Escape')closeDialog()});
 </script>
 </body></html>
-
-

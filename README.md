@@ -469,6 +469,11 @@ git lfs pull
 O download precisa ocorrer fora do contêiner porque a imagem não recebe a
 pasta `.git` nem as credenciais Git da pessoa que clonou o repositório.
 
+Para habilitar **Analytics → Chatbot**, defina `GENAI_INTERNAL_TOKEN` no
+`.env` da raiz antes de subir o Compose. Use um valor aleatório exclusivo.
+O Compose repassa o mesmo token ao backend e ao GenAI. Veja a
+[configuração da API de observabilidade](docs/genai/observability-api.md).
+
 O Compose usa `pull_policy: build`, construindo as imagens locais antes da
 subida. Ele prepara o banco operacional, aplica as migrações e inicia o GenAI
 automaticamente. Na primeira execução, a cópia e a construção dos índices
