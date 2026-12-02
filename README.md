@@ -283,20 +283,21 @@ ou identificadores internos.
 
 ### Capturas da interface
 
-Evolução da nota média do IMDb. Em respostas com dados, o botão **Baixar CSV**
-exporta todas as linhas retornadas junto do contexto da análise. Quando a resposta
-tem gráfico, **Baixar PNG** gera uma imagem da visualização com título, métrica,
-unidade, período e recorte aplicados:
+As duas interfaces mostram a mesma conversa, com um gráfico que compara o lucro
+total dos filmes do catálogo entre 2022 e 2023. O ícone de aparência no cabeçalho
+alterna entre elas.
 
-![Chatbot exibindo gráfico de linha da nota IMDb média por ano](docs/images/genai/chatbot-grafico-linha.png)
+**Interface Moderna**
 
-Distribuição dos filmes por gênero, com insights gerados a partir dos resultados:
+![Interface Moderna com histórico lateral e gráfico de lucro total por ano](docs/images/genai/chatbot-interface-moderna.png)
 
-![Chatbot exibindo gráfico de rosca e insights sobre filmes por gênero](docs/images/genai/chatbot-grafico-rosca-insights.png)
+**Interface Clássica**
 
-Painel Ajuda, que reúne as consultas obrigatórias organizadas por tema:
+![Interface Clássica com mascote, histórico e gráfico de lucro total por ano](docs/images/genai/chatbot-interface-classica.png)
 
-![Painel Ajuda do chatbot com perguntas sugeridas](docs/images/genai/chatbot-ajuda-consultas.png)
+**Baixar CSV** exporta os dados retornados junto do contexto da análise.
+Quando há gráfico, **Baixar PNG** exporta a visualização com título, métrica,
+unidade, período e recorte aplicados.
 
 ### Gráficos
 

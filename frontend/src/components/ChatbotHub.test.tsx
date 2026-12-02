@@ -26,7 +26,7 @@ describe('ChatbotHub GenAI', () => {
     expect(campo).toHaveValue('Como funciona o CineData?')
     expect(screen.getByRole('main')).toHaveClass('chatbot-page--classic')
     await user.click(screen.getByRole('button', { name: 'Enviar mensagem' }))
-    await user.click(screen.getByRole('button', { name: 'Usar interface Conversa' }))
+    await user.click(screen.getByRole('button', { name: 'Usar interface Moderna' }))
 
     await act(async () => responder(new Response(JSON.stringify({
       status: 'success', answer: 'Explore o catálogo de filmes.', rows: [],

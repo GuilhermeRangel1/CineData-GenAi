@@ -26,7 +26,7 @@ const SUGESTOES = [
 ]
 const MEDIA_HISTORICO_SOBREPOSTO = '(max-width: 850px)'
 const CHAVE_APARENCIA = 'cinedata.chatbot.aparencia'
-type AparenciaChatbot = 'conversa' | 'classica'
+type AparenciaChatbot = 'moderna' | 'classica'
 type DialogoConversa =
   | { tipo: 'excluir'; conversa: ConversaResumo }
   | { tipo: 'renomear'; conversa: ConversaResumo; titulo: string }
@@ -203,9 +203,9 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible =
 }) {
   const [aparencia, setAparencia] = useState<AparenciaChatbot>(() => {
     try {
-      return window.localStorage.getItem(CHAVE_APARENCIA) === 'classica' ? 'classica' : 'conversa'
+      return window.localStorage.getItem(CHAVE_APARENCIA) === 'classica' ? 'classica' : 'moderna'
     } catch {
-      return 'conversa'
+      return 'moderna'
     }
   })
   const classica = aparencia === 'classica'
@@ -716,9 +716,9 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible =
               <button
                 className="chatbot-layout-trigger"
                 type="button"
-                aria-label={classica ? 'Usar interface Conversa' : 'Usar interface Clássica'}
+                aria-label={classica ? 'Usar interface Moderna' : 'Usar interface Clássica'}
                 onClick={() => {
-                  const novaAparencia = classica ? 'conversa' : 'classica'
+                  const novaAparencia = classica ? 'moderna' : 'classica'
                   setAparencia(novaAparencia)
                   try {
                     window.localStorage.setItem(CHAVE_APARENCIA, novaAparencia)
