@@ -33,6 +33,29 @@ it('abre como visitante na primeira visita e oferece login manual', async () => 
   expect(fetcher.mock.calls.every(([url]) => !url.includes('/auth/'))).toBe(true)
 })
 
+it('abre o Analytics de demonstração sem criar sessão ou chamar as rotas administrativas', async () => {
+  localStorage.removeItem('cinedata.session')
+  const fetcher = vi.fn((url: string) => {
+    if (new URL(url).pathname.endsWith('/filmes')) return json(emptyCatalog)
+    throw new Error(`Requisição não esperada: ${url}`)
+  })
+  vi.stubGlobal('fetch', fetcher)
+  vi.stubGlobal('scrollTo', vi.fn())
+  render(<App />)
+  await userEvent.click(screen.getByRole('button', { name: /^Entrar$/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Explorar como admin' }))
+
+  expect(screen.getByText('Analytics do chatbot com dados de exemplo. Somente leitura.')).toBeInTheDocument()
+  await userEvent.selectOptions(await screen.findByLabelText('Status da pergunta'), 'timeout')
+  const [details] = await screen.findAllByRole('button', { name: 'Ver detalhes' })
+  await userEvent.click(details)
+  expect(await screen.findByRole('heading', { name: 'Diagnóstico e desfecho' })).toBeInTheDocument()
+  expect(localStorage.getItem('cinedata.session')).toBeNull()
+  expect(screen.queryByRole('button', { name: /Adicionar filme/ })).not.toBeInTheDocument()
+  expect(fetcher.mock.calls.every(([url]) => !url.includes('/admin/') && !url.includes('/auth/'))).toBe(true)
+  vi.unstubAllGlobals()
+})
+
 it('mantém o avatar oculto enquanto valida e descarta a sessão antiga se o servidor rejeitar o token', async () => {
   localStorage.setItem('cinedata.session', JSON.stringify({
     token: 'token-antigo',

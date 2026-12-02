@@ -7,10 +7,12 @@ export function AuthForm({
   mode,
   onAuthenticated,
   onBusyChange,
+  onExploreAdmin,
 }: {
   mode: 'login' | 'cadastro'
   onAuthenticated: (session: Sessao) => void
   onBusyChange: (busy: boolean) => void
+  onExploreAdmin?: () => void
 }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -116,6 +118,11 @@ export function AuthForm({
         </fieldset>
         {(error || validation) && <p role="alert" className="form-error">{error || validation}</p>}
         <div className="form-actions">
+          {!isRegistration && onExploreAdmin && (
+            <button type="button" className="button button-outline" disabled={pending} onClick={onExploreAdmin}>
+              Explorar como admin
+            </button>
+          )}
           <button className="button button-light" disabled={pending}>
             {pending ? 'Aguarde…' : isRegistration ? 'Criar conta e entrar' : 'Entrar'}
           </button>

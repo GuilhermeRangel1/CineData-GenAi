@@ -13,6 +13,7 @@ import type {
   StatusPerguntaGenAi,
 } from '../types/api'
 import { Dialog } from './Dialog'
+import { demoAnalytics } from '../data/demoAnalytics'
 import './GenAiAnalyticsDashboard.css'
 
 type Periodo = 7 | 30 | 90
@@ -42,9 +43,11 @@ const STATUS_LABEL: Record<StatusPerguntaGenAi, string> = {
 export function GenAiAnalyticsDashboard({
   periodo,
   onSessionExpired,
+  demo = false,
 }: {
   periodo: Periodo
   onSessionExpired?: () => void
+  demo?: boolean
 }) {
   const [summaryState, setSummaryState] = useState<AsyncValue<ResumoAnalyticsGenAi>>({ key: null, data: null, error: '' })
   const [historyState, setHistoryState] = useState<AsyncValue<PaginaPerguntasAnalyticsGenAi> & { filterKey: string | null }>({ key: null, filterKey: null, data: null, error: '' })
@@ -72,19 +75,21 @@ export function GenAiAnalyticsDashboard({
   useEffect(() => {
     const controller = new AbortController()
     let active = true
-    void obterResumoAnalyticsGenAi(periodo, controller.signal)
+    const load = demo ? demoAnalytics.summary : obterResumoAnalyticsGenAi
+    void load(periodo, controller.signal)
       .then((data) => { if (active) setSummaryState({ key: summaryKey, data, error: '' }) })
       .catch((error: unknown) => {
         if (!active || controller.signal.aborted) return
         setSummaryState({ key: summaryKey, data: null, error: messageForError(error, onSessionExpired) })
       })
     return () => { active = false; controller.abort() }
-  }, [periodo, retry, summaryKey, onSessionExpired])
+  }, [demo, periodo, retry, summaryKey, onSessionExpired])
 
   useEffect(() => {
     const controller = new AbortController()
     let active = true
-    void obterPerguntasAnalyticsGenAi({
+    const load = demo ? demoAnalytics.history : obterPerguntasAnalyticsGenAi
+    void load({
       periodoDias: periodo,
       pagina: page,
       tamanhoPagina: PAGE_SIZE,
@@ -108,7 +113,7 @@ export function GenAiAnalyticsDashboard({
         }))
       })
     return () => { active = false; controller.abort() }
-  }, [periodo, page, filters, requestIdLookup, retry, filterKey, historyKey, onSessionExpired])
+  }, [demo, periodo, page, filters, requestIdLookup, retry, filterKey, historyKey, onSessionExpired])
 
   const models = useMemo(() => summary?.modelos ?? [], [summary])
   const modelOptions = [...new Set(models.filter((item) => !filters.provedor || item.provedor === filters.provedor).map((item) => item.modelo))]
@@ -269,7 +274,7 @@ export function GenAiAnalyticsDashboard({
         ) : <p className="genai-empty">{requestIdLookup ? 'Nenhum registro encontrado para este ID. Ele pode ter expirado ou não existir.' : filters.avaliacao === 'divergente' ? 'Nenhuma divergência corresponde a estes filtros.' : hasFilters(filters) ? 'Nenhuma pergunta corresponde a estes filtros.' : 'Nenhuma pergunta neste período.'}</p>}
       </section>
 
-      {selectedId && <PerguntaDetailDialog key={selectedId} requestId={selectedId} onClose={() => setSelectedId(null)} onSessionExpired={onSessionExpired} />}
+      {selectedId && <PerguntaDetailDialog key={selectedId} requestId={selectedId} onClose={() => setSelectedId(null)} onSessionExpired={onSessionExpired} demo={demo} />}
     </div>
   )
 }
@@ -641,10 +646,12 @@ function PerguntaDetailDialog({
   requestId,
   onClose,
   onSessionExpired,
+  demo,
 }: {
   requestId: string
   onClose: () => void
   onSessionExpired?: () => void
+  demo: boolean
 }) {
   const [detailState, setDetailState] = useState<AsyncValue<DetalhePerguntaAnalyticsGenAi>>({ key: null, data: null, error: '' })
   const [retry, setRetry] = useState(0)
@@ -655,14 +662,15 @@ function PerguntaDetailDialog({
   useEffect(() => {
     const controller = new AbortController()
     let active = true
-    void obterDetalhePerguntaAnalyticsGenAi(requestId, controller.signal)
+    const load = demo ? demoAnalytics.detail : obterDetalhePerguntaAnalyticsGenAi
+    void load(requestId, controller.signal)
       .then((value) => { if (active) setDetailState({ key: detailKey, data: value, error: '' }) })
       .catch((failure: unknown) => {
         if (!active || controller.signal.aborted) return
         setDetailState({ key: detailKey, data: null, error: messageForError(failure, onSessionExpired) })
       })
     return () => { active = false; controller.abort() }
-  }, [requestId, retry, detailKey, onSessionExpired])
+  }, [demo, requestId, retry, detailKey, onSessionExpired])
 
   return <Dialog title={`Detalhe da pergunta ${requestId}`} className="genai-detail-dialog" onClose={onClose}>
     <div className="genai-detail-title"><p className="eyebrow">DETALHE DA PERGUNTA</p><h2>Rastreamento da resposta</h2><small className="genai-request-id">{requestId}</small></div>
