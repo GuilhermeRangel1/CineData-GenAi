@@ -4,6 +4,7 @@ const SESSION_KEY = 'cinedata.session'
 export const SESSION_INVALIDATED_EVENT = 'cinedata:session-invalidated'
 
 export interface Sessao {
+  renovavel?: boolean
   token: string
   usuario: UsuarioLeitura
 }
@@ -20,7 +21,7 @@ export function carregarSessao(): Sessao | null {
 }
 
 export function salvarSessao(resposta: TokenAcesso): Sessao {
-  const sessao = { token: resposta.access_token, usuario: resposta.usuario }
+  const sessao = { token: resposta.access_token, usuario: resposta.usuario, renovavel: true }
   window.localStorage.setItem(SESSION_KEY, JSON.stringify(sessao))
   return sessao
 }

@@ -15,8 +15,8 @@ import { FriendshipHub } from './components/FriendshipHub'
 import { AnalyticsDashboard } from './components/AnalyticsDashboard'
 import { TasteMap } from './components/TasteMap'
 import { ChatbotHub } from './components/ChatbotHub'
-import { atualizarUsuarioSessao, carregarSessao, encerrarSessao, SESSION_INVALIDATED_EVENT, type Sessao } from './auth/session'
-import { ErroDaApi, obterMapaGostos, obterUsuarioDaSessao } from './api/client'
+import { atualizarUsuarioSessao, carregarSessao, SESSION_INVALIDATED_EVENT, type Sessao } from './auth/session'
+import { ErroDaApi, obterMapaGostos, obterUsuarioDaSessao, sairDaSessao } from './api/client'
 import { useCatalogMobile } from './hooks/useCatalogMobile'
 import './App.css'
 import './components/MobileCatalog.css'
@@ -69,7 +69,7 @@ function App() {
       const request = new AbortController()
       pending = request
 
-      const stillCurrent = () => !request.signal.aborted && carregarSessao()?.token === stored.token
+      const stillCurrent = () => !request.signal.aborted && carregarSessao()?.usuario.id === stored.usuario.id
       void obterUsuarioDaSessao(request.signal).then((usuario) => {
         if (stillCurrent()) setSession(atualizarUsuarioSessao(usuario))
       }).catch((failure: unknown) => {
@@ -195,7 +195,7 @@ function App() {
             <button
               className="text-button"
               onClick={() => {
-                encerrarSessao()
+                sairDaSessao()
                 resetSession()
               }}
             >
@@ -278,7 +278,7 @@ function App() {
             <MobileMenuItem label="Comunidades" description="Converse com quem gosta de cinema." onClick={() => openMobilePage('communities')} />
             <MobileMenuItem label="Mapa de gostos" description="Descubra conexões entre seus filmes." onClick={() => session ? openMobilePage('taste-map') : setAuthMode('login')} />
             <MobileMenuItem label="Administração" description="Área restrita para administradores." onClick={() => openMobilePage('mobile-admin')} />
-            {session && <MobileMenuItem label="Sair" description="Encerrar sua sessão." onClick={() => { encerrarSessao(); resetSession(); openMobilePage('home') }} />}
+            {session && <MobileMenuItem label="Sair" description="Encerrar sua sessão." onClick={() => { sairDaSessao(); resetSession(); openMobilePage('home') }} />}
           </> : <>
             <h1>Administração</h1>
             {session?.usuario.role === 'admin' ? <>
