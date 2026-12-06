@@ -16,7 +16,7 @@ import { AnalyticsDashboard } from './components/AnalyticsDashboard'
 import { TasteMap } from './components/TasteMap'
 import { ChatbotHub } from './components/ChatbotHub'
 import { atualizarUsuarioSessao, carregarSessao, encerrarSessao, SESSION_INVALIDATED_EVENT, type Sessao } from './auth/session'
-import { obterMapaGostos, obterUsuarioDaSessao } from './api/client'
+import { ErroDaApi, obterMapaGostos, obterUsuarioDaSessao } from './api/client'
 import { useCatalogMobile } from './hooks/useCatalogMobile'
 import './App.css'
 import './components/MobileCatalog.css'
@@ -61,19 +61,36 @@ function App() {
     setPage((current) => current === 'analytics' || current === 'taste-map' || current === 'mobile-admin' ? 'home' : current)
   }, [])
   useEffect(() => {
-    window.addEventListener(SESSION_INVALIDATED_EVENT, resetSession)
-    const token = carregarSessao()?.token
-    const controller = new AbortController()
-    if (token) {
-      void obterUsuarioDaSessao(controller.signal).then((usuario) => {
-        if (!controller.signal.aborted && carregarSessao()?.token === token) {
-          setSession(atualizarUsuarioSessao(usuario))
-        }
-      }).catch(() => undefined)
+    let pending: AbortController | undefined
+    function syncSession() {
+      const stored = carregarSessao()
+      if (!stored) return
+      pending?.abort()
+      const request = new AbortController()
+      pending = request
+
+      const stillCurrent = () => !request.signal.aborted && carregarSessao()?.token === stored.token
+      void obterUsuarioDaSessao(request.signal).then((usuario) => {
+        if (stillCurrent()) setSession(atualizarUsuarioSessao(usuario))
+      }).catch((failure: unknown) => {
+        const unavailable = failure instanceof TypeError
+          || (failure instanceof ErroDaApi && failure.status >= 500)
+        if (unavailable && stillCurrent()) setSession(carregarSessao())
+      })
     }
+    function syncOnReturn() {
+      if (document.visibilityState === 'visible') syncSession()
+    }
+
+    window.addEventListener(SESSION_INVALIDATED_EVENT, resetSession)
+    window.addEventListener('online', syncSession)
+    document.addEventListener('visibilitychange', syncOnReturn)
+    syncSession()
     return () => {
-      controller.abort()
+      pending?.abort()
       window.removeEventListener(SESSION_INVALIDATED_EVENT, resetSession)
+      window.removeEventListener('online', syncSession)
+      document.removeEventListener('visibilitychange', syncOnReturn)
     }
   }, [resetSession])
   function showHome() {
