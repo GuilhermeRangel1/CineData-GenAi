@@ -2305,11 +2305,12 @@ fieldset:disabled {
 .profile-form .form-actions { justify-content: flex-end; gap: 18px; margin-top: 26px; border-top: 1px solid #ed343b2e; padding-top: 22px; }
 .public-profile-hero .community-avatar { width: 78px; height: 78px; flex-basis: 78px; border: 3px solid #ffd5d8cc; box-shadow: 0 8px 26px #0007; font-size: 26px; }
 .public-profile-hero .community-avatar-fallback { color: #ffe0e2; background: #7b2936; }
-.public-profile-friend-add { position: absolute; z-index: 2; right: 24px; bottom: 24px; display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #ffb0b780; border-radius: 50%; color: #ffe0e2; background: #4b1721ed; box-shadow: 0 6px 20px #260a1080, 0 0 14px #ed343b24; cursor: pointer; transition: color .18s, border-color .18s, background .18s, transform .18s, box-shadow .18s; }
-.public-profile-friend-add:hover:not(:disabled) { border-color: #ffd0d2; color: white; background: #8b2935; box-shadow: 0 7px 22px #260a1080, 0 0 18px #ed343b50; transform: translateY(-2px); }
-.public-profile-friend-add:disabled { opacity: .5; cursor: wait; }
-.public-profile-friend-add svg { width: 24px; height: 24px; }
-.public-profile-friend-sent { position: absolute; right: 22px; bottom: 29px; color: #c0e9f4; font-size: 11px; font-weight: 700; }
+.public-profile-friend-action { flex: 0 0 auto; margin-left: auto; }
+.public-profile-friend-action-button { display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid #ffb0b780; border-radius: 50%; color: #ffe0e2; background: #4b1721ed; box-shadow: 0 6px 20px #260a1080, 0 0 14px #ed343b24; cursor: pointer; transition: color .18s, border-color .18s, background .18s, transform .18s, box-shadow .18s; }
+.public-profile-friend-action-button:hover:not(:disabled) { border-color: #ffd0d2; color: white; background: #8b2935; box-shadow: 0 7px 22px #260a1080, 0 0 18px #ed343b50; transform: translateY(-2px); }
+.public-profile-friend-action-button:disabled { opacity: .5; cursor: wait; }
+.public-profile-friend-action-button svg { width: 24px; height: 24px; }
+.public-profile-friend-sent { color: #c0e9f4; font-size: 11px; font-weight: 700; }
 .public-profile-identity { min-width: 0; }
 .public-profile-identity h2 { overflow: hidden; margin: 3px 0 7px; font: 600 38px/1 'Barlow Condensed', sans-serif; text-overflow: ellipsis; white-space: nowrap; }
 .public-profile-identity > span { color: #e5bec2; font-size: 13px; }
@@ -2406,13 +2407,12 @@ fieldset:disabled {
 .friend-notification-badge.has-notifications { border-color: #f1cc5575; color: #281f08; background: linear-gradient(145deg, #ffe58a, #e8bb38); box-shadow: 0 0 0 4px #edc94b12, 0 5px 16px #0004; }
 .friend-request-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 9px; }
 .friend-request-actions .button { padding: 8px 10px; border-radius: 7px; font-size: 10px; }
-.friend-request-actions .text-button, .friend-card .text-button { padding: 6px 0; font-size: 10px; }
+.friend-request-actions .text-button { padding: 6px 0; font-size: 10px; }
 .friend-show-all { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; margin-top: 13px; border: 1px solid #70b9d22e; border-radius: 8px; padding: 10px 12px; color: #9ed8eb; background: #61b4d20a; font-size: 10px; font-weight: 700; letter-spacing: .02em; }
 .friend-show-all:hover { border-color: #70b9d25c; color: #d4f4ff; background: #61b4d214; }
 .friend-show-all span { color: #f0cb5d; font-size: 12px; }
 .friend-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .friend-card { min-height: 72px; }
-.friend-card .text-button { flex-shrink: 0; }
 .friend-page--guest { display: grid; min-height: 100vh; place-items: center; padding: 130px var(--gutter) 70px; background: radial-gradient(circle at 70% 35%, #1e5a757a, transparent 32%), #0b0c0e; }
 .friend-guest-panel { max-width: 650px; padding: 48px; border: 1px solid #8ad1ec40; border-radius: 16px; background: #111a20df; box-shadow: 0 25px 80px #0007; }
 .friend-guest-panel .eyebrow { color: #9fd8ec; }
@@ -2463,7 +2463,7 @@ fieldset:disabled {
   .friend-search, .friend-panel { padding: 20px 16px; }
   .friend-grid { grid-template-columns: minmax(0, 1fr); }
   .friend-person-result, .friend-request, .friend-card { align-items: flex-start; flex-wrap: wrap; }
-  .friend-person-result .button, .friend-relation, .friend-card .text-button { margin-left: 51px; }
+  .friend-person-result .button, .friend-relation { margin-left: 51px; }
   .friend-request-actions { width: 100%; margin-left: 51px; }
   .friend-page--guest { padding: 130px 18px 50px; }
   .friend-guest-panel { padding: 30px 24px; }
@@ -2630,3 +2630,20 @@ fieldset:disabled {
 .taste-map-footnote b { color: #e3b0f5; }
 @media (max-width: 1050px) { .taste-map-workspace { grid-template-columns: 1fr; } .taste-map-inspector { min-height: 210px; display: grid; grid-template-columns: 74px minmax(0, 1fr); column-gap: 17px; border-top: 1px solid #c998ee2d; border-left: 0; } .taste-map-inspector > img, .taste-map-inspector-fallback { grid-row: span 5; margin: 0; } .taste-map-inspector .button { margin: 4px 0 0; justify-self: start; } .taste-map-inspector-hint { grid-row: span 2; margin: 0; } }
 @media (max-width: 700px) { .taste-map-page { padding-top: 125px; } .taste-map-header { min-height: 250px; align-items: start; flex-direction: column; padding: 45px 22px; } .taste-map-header h1 { font-size: 52px; } .taste-map-content { width: calc(100% - 36px); padding-top: 24px; } .taste-map-controls { align-items: stretch; flex-wrap: wrap; } .taste-map-search { width: 100%; min-width: 100%; margin: 0; } .taste-map-controls > label:not(.taste-map-search) { flex: 1; justify-content: space-between; } .taste-map-graph-wrap { padding: 4px; overflow-x: auto; } .taste-map-graph { min-width: 760px; min-height: 470px; } .taste-map-inspector { padding: 22px 17px; } .taste-map-loading { grid-template-columns: 1fr; } .taste-map-loading .skeleton:first-child { grid-row: auto; min-height: 400px; } .taste-map-loading .skeleton:not(:first-child) { display: none; } }
+
+.profile-all-lists {
+  margin-top: 12px;
+  min-height: 44px;
+}
+
+.profile-list-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.profile-list-pagination button {
+  min-height: 44px;
+}

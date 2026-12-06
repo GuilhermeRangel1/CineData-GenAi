@@ -4,7 +4,6 @@ import {
   listarAmigos,
   listarSolicitacoesAmizade,
   pesquisarPessoas,
-  removerAmigo,
   responderSolicitacaoAmizade,
 } from '../api/client'
 import type { ContatoAmizade, SolicitacaoAmizade, UsuarioLeitura } from '../types/api'
@@ -93,7 +92,6 @@ export function FriendshipHub({ usuario, onLoginRequested, onOpenMovie }: {
   }
 
   const profileRelation = profile ? relationFor(profile.id) : null
-  const profilePendingRequest = profileRelation !== 'amigo' && profileRelation?.direcao === 'enviada' && profileRelation.status === 'pendente'
   const received = requests.filter((request) => request.direcao === 'recebida' && request.status === 'pendente')
   const visiblePeople = showAllSearch ? people : people.slice(0, VISIBLE_ITEMS_LIMIT)
   const visibleReceived = showAllReceived ? received : received.slice(0, VISIBLE_ITEMS_LIMIT)
@@ -155,15 +153,23 @@ export function FriendshipHub({ usuario, onLoginRequested, onOpenMovie }: {
 
         <section className="friend-panel friend-panel--wide" aria-labelledby="friends-title">
           <div className="friend-section-heading"><div><p className="eyebrow">SUA REDE</p><h2 id="friends-title" aria-label="Amigos"><span className="social-mobile-only">Seus amigos</span><span className="social-desktop-only">Amigos</span></h2></div><span>{friends.length} {friends.length === 1 ? 'amigo' : 'amigos'}</span></div>
-          {friends.length === 0 ? <p className="friend-empty">Sua rede ainda está começando. Procure alguém acima para enviar o primeiro convite.</p> : <><div className="friend-grid">{visibleFriends.map((friend) => <article className="friend-card" key={friend.id}><ProfileTrigger person={friend} subtitle="Conexão na sua rede" onOpen={() => setProfile(friend)} /><button className="text-button danger-text" data-first-name={friend.nome.split(' ')[0]} disabled={busy} onClick={() => void manage(async () => {
-            await removerAmigo(friend.id)
-            setFriends((items) => items.filter((item) => item.id !== friend.id))
-            setRequests((items) => items.filter((request) => request.pessoa.id !== friend.id))
-          })}>Remover</button></article>)}</div><CollectionToggle total={friends.length} expanded={showAllFriends} label="amigos" onToggle={() => setShowAllFriends((value) => !value)} /></>}
+          {friends.length === 0 ? <p className="friend-empty">Sua rede ainda está começando. Procure alguém acima para enviar o primeiro convite.</p> : <><div className="friend-grid">{visibleFriends.map((friend) => <article className="friend-card" key={friend.id}><ProfileTrigger person={friend} subtitle="Conexão na sua rede" onOpen={() => setProfile(friend)} /></article>)}</div><CollectionToggle total={friends.length} expanded={showAllFriends} label="amigos" onToggle={() => setShowAllFriends((value) => !value)} /></>}
         </section>
       </>}
     </div>
-    {profile && <PublicProfile person={profile} viewer={!profileRelation || profilePendingRequest ? usuario : null} mobileFriendAction pendingRequest={profilePendingRequest} onFriendRequest={(request) => setRequests((items) => [...items.filter((item) => item.id !== request.id), request])} onClose={() => setProfile(null)} onOpenMovie={(id) => { setProfile(null); onOpenMovie(id) }} />}
+    {profile && <PublicProfile
+      key={profile.id}
+      person={profile}
+      viewer={usuario}
+      relation={profileRelation}
+      onFriendRequest={(request) => setRequests((items) => [...items.filter((item) => item.id !== request.id), request])}
+      onFriendRemoved={() => {
+        setFriends((items) => items.filter((item) => item.id !== profile.id))
+        setRequests((items) => items.filter((request) => request.pessoa.id !== profile.id))
+      }}
+      onClose={() => setProfile(null)}
+      onOpenMovie={(id) => { setProfile(null); onOpenMovie(id) }}
+    />}
   </main>
 }
 

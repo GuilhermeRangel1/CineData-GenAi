@@ -116,6 +116,7 @@ class PerfilPublico(BaseModel):
     avatar_url: str | None = None
     quantidade_amigos: int = Field(ge=0)
     avaliacoes: list[AvaliacaoPerfil]
+    quantidade_listas: int = Field(ge=0)
     listas_publicas: list["ListaPublica"]
     comunidades: list[ComunidadePerfil]
 
@@ -143,6 +144,7 @@ class PerfilProprio(BaseModel):
     avatar_url: str | None = None
     quantidade_amigos: int = Field(ge=0)
     avaliacoes: list[AvaliacaoPerfil]
+    quantidade_listas: int = Field(ge=0)
     listas: list[ListaPerfilProprio]
     comunidades: list[ComunidadePerfil]
 

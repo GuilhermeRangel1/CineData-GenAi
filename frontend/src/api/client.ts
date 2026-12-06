@@ -37,7 +37,7 @@ import type {
   ConversaDetalhe,
   ConversaResumo,
 } from '../types/api'
-import { carregarSessao, invalidarSessaoSeAtual, obterTokenSessao } from '../auth/session'
+import { carregarSessao, encerrarSessao, invalidarSessaoSeAtual, obterTokenSessao, salvarSessao } from '../auth/session'
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
 const genAiApiBaseUrl = import.meta.env.VITE_GENAI_API_BASE_URL ?? '/genai/api/v1'
@@ -74,26 +74,85 @@ async function obterErroDaResposta(resposta: Response): Promise<ErroDaApi> {
   )
 }
 
-async function tratarErroDaResposta(resposta: Response, token: string | null): Promise<ErroDaApi> {
-  const erro = await obterErroDaResposta(resposta)
-  if (erro.status === 401 && erro.codigo === 'TOKEN_INVALIDO') invalidarSessaoSeAtual(token)
-  return erro
+const sessionHeaders = { 'X-CineData-Session': '1' }
+let pendingRenewal: Promise<string | null> | undefined
+
+function withSessionLock<T>(action: () => Promise<T>): Promise<T> {
+  return typeof navigator !== 'undefined' && navigator.locks
+    ? navigator.locks.request('cinedata.session', action)
+    : action()
+}
+
+function renewSession(token: string): Promise<string | null> {
+  if (pendingRenewal) return pendingRenewal
+  pendingRenewal = withSessionLock(async () => {
+    const current = carregarSessao()
+    if (!current?.renovavel) return null
+    if (current.token !== token) return current.token
+    const response = await fetch(`${apiBaseUrl}/auth/renovar`, {
+      method: 'POST', credentials: 'include', headers: sessionHeaders,
+    })
+    if (response.status === 401) {
+      invalidarSessaoSeAtual(token)
+      return null
+    }
+    if (!response.ok) throw await obterErroDaResposta(response)
+    const refreshed: TokenAcesso = await response.json()
+    if (obterTokenSessao() !== token) return null
+    if (refreshed.usuario.id !== current.usuario.id) {
+      invalidarSessaoSeAtual(token)
+      return null
+    }
+    return salvarSessao(refreshed).token
+  }).finally(() => { pendingRenewal = undefined })
+  return pendingRenewal
+}
+
+export function sairDaSessao(): void {
+  const current = carregarSessao()
+  encerrarSessao()
+  if (current?.renovavel) {
+    void withSessionLock(async () => {
+      await fetch(`${apiBaseUrl}/auth/sair`, {
+        method: 'POST', credentials: 'include', headers: sessionHeaders, keepalive: true,
+      })
+    }).catch(() => undefined)
+  }
+}
+
+async function authenticatedFetch(send: (token: string | null) => Promise<Response>, token: string | null): Promise<Response> {
+  const accountId = token ? carregarSessao()?.usuario.id : undefined
+  const response = await send(token)
+  if (response.ok) return response
+
+  const error = await obterErroDaResposta(response)
+  if (error.status === 401 && error.codigo === 'TOKEN_INVALIDO' && token) {
+    const stored = carregarSessao()
+    const renewed = stored?.renovavel && stored.usuario.id === accountId
+      ? stored.token !== token ? stored.token : await renewSession(token)
+      : null
+    if (renewed) {
+      const retry = await send(renewed)
+      if (retry.ok) return retry
+      const retryError = await obterErroDaResposta(retry)
+      if (retryError.status === 401 && retryError.codigo === 'TOKEN_INVALIDO') invalidarSessaoSeAtual(renewed)
+      throw retryError
+    }
+    invalidarSessaoSeAtual(token)
+  }
+  throw error
 }
 
 async function requisitar<T>(caminho: string, init?: RequestInit): Promise<T> {
-  const token = obterTokenSessao()
-  const resposta = await fetch(`${apiBaseUrl}${caminho}`, {
+  const authEntry = caminho === '/auth/login' || caminho === '/auth/cadastro'
+  const resposta = await authenticatedFetch((token) => fetch(`${apiBaseUrl}${caminho}`, {
     ...init,
     headers: {
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init?.headers,
     },
-  })
-
-  if (!resposta.ok) {
-    throw await tratarErroDaResposta(resposta, token)
-  }
+  }), authEntry ? null : obterTokenSessao())
   if (resposta.status === 204) return undefined as T
   return resposta.json() as Promise<T>
 }
@@ -158,10 +217,12 @@ export function registrar(dados: {
 }
 
 export function entrar(dados: { email: string; senha: string }): Promise<TokenAcesso> {
-  return requisitar<TokenAcesso>('/auth/login', {
+  return withSessionLock(() => requisitar<TokenAcesso>('/auth/login', {
     method: 'POST',
+    credentials: 'include',
+    headers: sessionHeaders,
     body: JSON.stringify(dados),
-  })
+  }))
 }
 
 export function atualizarPerfil(dados: {
@@ -329,16 +390,17 @@ export async function perguntarGenAi(
     ? `${apiBaseUrl}/minha-conta/genai/perguntas/stream`
     : `${genAiApiBaseUrl}/questions/stream`
   try {
-    resposta = await fetch(caminho, {
+    resposta = await authenticatedFetch((token) => fetch(caminho, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/x-ndjson',
-        ...(sessao?.token ? { Authorization: `Bearer ${sessao.token}` } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({ question: pergunta, context: contexto, conversation_id: conversationId }),
-    })
-  } catch {
+    }), sessao?.token ?? null)
+  } catch (failure) {
+    if (failure instanceof ErroDaApi) throw failure
     throw new ErroDaApi(
       'Não consegui conectar ao chatbot. Verifique se o serviço está disponível e tente novamente.',
       0,
@@ -346,7 +408,6 @@ export async function perguntarGenAi(
     )
   }
 
-  if (!resposta.ok) throw await tratarErroDaResposta(resposta, sessao?.token ?? null)
   if (!resposta.headers.get('content-type')?.includes('application/x-ndjson')) {
     return resposta.json() as Promise<RespostaGenAi>
   }
@@ -511,6 +572,10 @@ export function registrarVisualizacaoComunidade(id: string): Promise<ComunidadeL
 
 export function obterPerfilPublico(id: string, signal?: AbortSignal): Promise<PerfilPublico> {
   return requisitar<PerfilPublico>(`/perfis/${encodeURIComponent(id)}`, { signal })
+}
+
+export function listarListasPublicasDoPerfil(id: string, pagina: number, signal: AbortSignal) {
+  return requisitar<PerfilPublico['listas_publicas']>(`/perfis/${encodeURIComponent(id)}/listas?pagina=${pagina}`, { signal })
 }
 
 export function obterUsuarioDaSessao(signal?: AbortSignal): Promise<UsuarioLeitura> {
