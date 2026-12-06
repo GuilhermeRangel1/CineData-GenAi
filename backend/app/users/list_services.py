@@ -2,7 +2,7 @@
 
 import logging
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -88,6 +88,7 @@ class ListasService:
             raise FilmeJaEstaNaListaError
         try:
             lista.movies.append(filme)
+            lista.updated_at = func.now()
             await self._session.commit()
         except IntegrityError as error:
             await self._session.rollback()
@@ -105,6 +106,7 @@ class ListasService:
             raise FilmeNaoEncontradoError
         try:
             lista.movies.remove(filme)
+            lista.updated_at = func.now()
             await self._session.commit()
         except SQLAlchemyError as error:
             await self._session.rollback()

@@ -1,0 +1,187 @@
+.mobile-header, .mobile-tabs, .mobile-only { display: none; }
+
+@media (max-width: 767px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .app-shell { --mobile-nav-height: calc(78px + env(safe-area-inset-bottom, 0px)); padding-bottom: var(--mobile-nav-height); background: #0b0c0e; }
+  .app-shell > .topbar, .app-shell > .footer, .mobile-catalog-page .mobile-home-content { display: none; }
+  .app-shell:not(.mobile-catalog-page) .mobile-catalog-content { display: none; }
+  .mobile-only { display: block; }
+  .mobile-header { position: sticky; top: 0; z-index: 12; display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 20px; background: #0b0c0e; }
+  .mobile-brand { display: flex; align-items: center; gap: 9px; margin-right: auto; padding: 0; background: transparent; border: 0; color: #f2f1f4; font: 700 28px/1 'Barlow Condensed', sans-serif; letter-spacing: .05em; }
+  .mobile-brand-symbol { display: grid; place-items: center; width: 28px; height: 34px; border: 1px solid #74222a; border-radius: 3px; }
+  .mobile-brand-symbol img { width: 20px; height: 24px; }
+  .mobile-header-action { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; padding: 0; border: 0; border-radius: 12px; background: #25262a; color: #dedde7; }
+  .mobile-header--title { height: 64px; font-size: 16px; font-weight: 800; }
+  .mobile-header--title > span { flex: 1; }
+  .mobile-tabs { position: fixed; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); min-height: var(--mobile-nav-height); padding: 9px 0 env(safe-area-inset-bottom, 0px); z-index: 20; background: #16171b; border-top: 1px solid #2c2d34; }
+  .mobile-tabs button { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 8px; padding: 0; color: #dedde7; background: transparent; border: 0; font: 700 11px/1.3 Manrope, sans-serif; }
+  .mobile-tabs button[aria-current="page"] { color: #ff8390; }
+  .mobile-glyph { display: inline-block; width: 24px; height: 24px; flex: none; background: currentColor; mask: var(--mobile-icon) center / contain no-repeat; }
+  .mobile-header-action .mobile-glyph { width: 21px; height: 21px; }
+  .mobile-glyph--house { --mobile-icon: url('../assets/mobile/house.svg'); }
+  .mobile-glyph--clapperboard { --mobile-icon: url('../assets/mobile/clapperboard.svg'); }
+  .mobile-glyph--sparkles { --mobile-icon: url('../assets/mobile/sparkles.svg'); }
+  .mobile-glyph--bookmark { --mobile-icon: url('../assets/mobile/bookmark.svg'); }
+  .mobile-glyph--menu { --mobile-icon: url('../assets/mobile/menu.svg'); }
+  .mobile-glyph--search { --mobile-icon: url('../assets/mobile/search.svg'); }
+  .mobile-glyph--user { --mobile-icon: url('../assets/mobile/user.svg'); }
+  .mobile-menu { padding: 16px 20px 20px; }
+  .mobile-menu h1 { margin: 0 0 5px; font: 700 42px/1.2 'Barlow Condensed', sans-serif; }
+  .mobile-menu > p { margin: 0 0 18px; color: #a7a7b0; font-size: 14px; }
+  .mobile-menu-item { display: flex; width: 100%; min-height: 70px; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 14px; color: #f2f1f4; text-align: left; border: 0; border-radius: 14px; background: #16171b; }
+  .mobile-menu-item strong, .mobile-menu-item span span { display: block; font-size: 14px; line-height: 20px; }
+  .mobile-menu-item span span { margin-top: 3px; color: #a7a7b0; font-weight: 400; }
+  .mobile-home-account { margin: 16px 20px 15px; }
+  .mobile-home-account .mobile-menu-item { margin-bottom: 0; }
+  .mobile-home-greeting { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 16px 20px; font-size: 14px; }
+  .mobile-home-greeting span { color: #a7a7b0; text-align: end; }
+  .mobile-header button:focus-visible, .mobile-tabs button:focus-visible, .mobile-menu-item:focus-visible { outline: 2px solid #ff8390; outline-offset: -2px; }
+  .app-shell > .app-notice { bottom: calc(var(--mobile-nav-height) + 12px); }
+}
+
+@media (max-width: 767px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  dialog:is(.editor-dialog, .detail-dialog):has(.editor-body:not(.delete-confirmation)) {
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: #0b0c0e;
+  }
+  :is(.editor-dialog, .detail-dialog) .editor-body {
+    padding: 64px 20px 20px;
+  }
+  .detail-dialog .delete-confirmation .form-actions > button {
+    flex-basis: 120px;
+  }
+  :is(.editor-dialog, .detail-dialog) .editor-body .form-grid { grid-template-columns: 1fr; gap: 14px; }
+  :is(.editor-dialog, .detail-dialog) .editor-body .tmdb-import__results { grid-template-columns: 1fr; }
+  :is(.editor-dialog, .detail-dialog) .editor-body .form-actions { flex-wrap: wrap; }
+  :is(.editor-dialog, .detail-dialog) .editor-body .form-actions > button { min-height: 44px; flex: 1; }
+}
+
+@media (max-width: 767px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .movie-editor .eyebrow,
+  .movie-editor .movie-editor-desktop,
+  .movie-editor:not(.movie-editor--media) .movie-media-field,
+  .movie-editor--media .form-grid > :not(.movie-media-field),
+  .movie-editor--media .tmdb-import { display: none; }
+  .movie-editor h2:focus { outline: none; }
+  .movie-editor h2 { margin: 0; font: 700 40px/1.1 'Barlow Condensed', sans-serif; text-transform: none; }
+  .movie-editor .tmdb-import { padding: 0; border: 0; background: transparent; }
+  .movie-editor .form-grid :is(input, textarea) { min-height: 52px; border-radius: 12px; background: #25262a; }
+  .movie-editor .form-grid textarea { min-height: 52px; height: 52px; resize: vertical; }
+  .movie-editor .tmdb-import > button, .movie-editor .form-actions > button { min-height: 48px; border-radius: 12px; }
+  .movie-editor .form-actions {
+    position: sticky;
+    bottom: 0;
+    padding: 12px 0;
+    background: #0b0c0e;
+  }
+}
+@media (max-width: 767px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .movie-editor-mobile-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0 0 30px;
+    font-weight: 800;
+  }
+  .movie-editor-mobile-header .button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: #25262a;
+    border-radius: 12px;
+  }
+  dialog:has(.movie-editor, .delete-confirmation) .dialog-content > .dialog-close { display: none; }
+  dialog:has(.movie-editor) .movie-editor { min-height: 100dvh; padding-top: 9px; display: flex; flex-direction: column; }
+  .movie-editor > form { flex: 1; display: flex; flex-direction: column; }
+  .movie-editor > form .form-actions { margin-top: auto; }
+  .movie-editor--media .movie-editor-step { display: none; }
+  dialog.detail-dialog:has(.delete-confirmation) {
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: #0b0c0e;
+  }
+  .detail-dialog .delete-confirmation {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-top: 9px;
+  }
+  .detail-dialog .delete-confirmation h2 {
+    margin: 0 0 16px;
+    font: 700 40px/1.1 'Barlow Condensed', sans-serif;
+  }
+  .detail-dialog .delete-confirmation .form-actions {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    padding-top: 12px;
+    background: #0b0c0e;
+  }
+  .detail-dialog .delete-confirmation .form-actions > button {
+    padding-inline: 8px;
+    font-size: 13px;
+    border-radius: 12px;
+  }
+}
+@media (max-width: 767px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .movie-editor--tmdb > form, .movie-editor--tmdb .tmdb-import > button {
+    display: none;
+  }
+  .movie-editor--tmdb .tmdb-import {
+    display: block;
+    margin-top: 16px;
+  }
+  .movie-editor--tmdb .tmdb-import__search { margin-top: 0; }
+  .movie-editor--tmdb .tmdb-import__search > label {
+    display: block;
+    font-size: 14px;
+  }
+  .movie-editor--tmdb .tmdb-import__search > div:first-of-type {
+    display: grid;
+    gap: 12px;
+  }
+  .movie-editor--tmdb .tmdb-import__search input {
+    min-height: 52px;
+    border-radius: 12px;
+  }
+  .movie-editor--tmdb .tmdb-import__search > div:first-of-type > button {
+    justify-self: start;
+    min-height: 48px;
+    border-radius: 12px;
+    background: #ed343b;
+    color: #171315;
+  }
+  .movie-editor--tmdb .tmdb-import__search > p:not([role]) { display: none; }
+  .movie-editor--tmdb .tmdb-import__results { max-height: none; }
+  .movie-editor--tmdb .tmdb-import__search > .mobile-request-error {
+    display: block;
+    margin: 16px 0 12px;
+  }
+  .movie-editor--tmdb .tmdb-import__search > button {
+    min-height: 48px;
+    border-radius: 12px;
+    background: #25262a;
+  }
+}
+
+@media (max-width: 767px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  /* Keep edited fields large enough for WebKit to avoid zooming on focus. */
+  .app-shell :is(input:not([type='file'], [type='checkbox'], [type='radio'], [type='range']), textarea, select) {
+    font-size: 16px !important;
+  }
+}

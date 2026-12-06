@@ -1,7 +1,7 @@
 """Modelo persistente de contas locais.
 
-As contas são independentes dos dados importados do catálogo. Relações com
-avaliações, listas e comunidades serão introduzidas em migrações próprias.
+As contas sÃ£o independentes dos dados importados do catÃ¡logo. RelaÃ§Ãµes com
+avaliaÃ§Ãµes, listas e comunidades serÃ£o introduzidas em migraÃ§Ãµes prÃ³prias.
 """
 
 from datetime import datetime
@@ -73,7 +73,7 @@ def generate_user_id() -> str:
 
 
 class User(Base):
-    """Conta autenticável por e-mail e senha."""
+    """Conta autenticÃ¡vel por e-mail e senha."""
 
     __tablename__ = "users"
     __table_args__ = (
@@ -110,8 +110,18 @@ class User(Base):
     )
 
 
+class RefreshSession(Base):
+    """Sessão renovável cujo segredo fica no cookie do navegador."""
+
+    __tablename__ = "refresh_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
 class UserList(Base):
-    """Lista personalizada pertencente a uma única conta local."""
+    """Lista personalizada pertencente a uma Ãºnica conta local."""
 
     __tablename__ = "user_lists"
     __table_args__ = (
@@ -175,5 +185,5 @@ class FriendshipRequest(Base):
 
 
 # Registra o outro lado de ``User.conversations`` mesmo nos processos que usam
-# somente modelos antigos, como a preparação de trailers no Docker Compose.
+# somente modelos antigos, como a preparaÃ§Ã£o de trailers no Docker Compose.
 from app.conversations.models import ChatConversation  # noqa: E402, F401

@@ -453,3 +453,43 @@ async def test_catalog_is_public_but_writes_require_the_expected_account_role(
         saved_review = await session.scalar(select(MovieReview).where(MovieReview.nome == "Ana"))
     assert saved_review is not None
     assert saved_review.user_id == "user-1"
+async def test_browser_session_rotates_and_logout_revokes_cookie(
+    user_session_factory: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(get_settings(), "jwt_secret_key", "isolated-test-key-long-enough-for-hs256")
+
+    async def override_db() -> AsyncIterator[AsyncSession]:
+        async with user_session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_db
+    credentials = {"email": "renewal@example.com", "senha": "senha-local-segura1"}
+    header = {"X-CineData-Session": "1"}
+    auth = "/api/v1/auth"
+    transport = httpx.ASGITransport(app=app)
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="https://test") as client:
+            assert (await client.post(
+                f"{auth}/cadastro", json={**credentials, "nome": "Teste de sessão"}
+            )).status_code == 201
+            login = await client.post(f"{auth}/login", json=credentials, headers=header)
+            assert login.status_code == 200
+            original = client.cookies.get("cinedata_refresh")
+            assert original
+            cookie = login.headers["set-cookie"].lower()
+            flags = ("httponly", "secure", "samesite=lax", "max-age=7776000")
+            assert all(flag in cookie for flag in flags)
+            assert (await client.post(f"{auth}/renovar")).status_code == 403
+            refreshed = await client.post(f"{auth}/renovar", headers=header)
+            assert refreshed.status_code == 200
+            current = client.cookies.get("cinedata_refresh")
+            assert current and current != original
+            async with httpx.AsyncClient(transport=transport, base_url="https://test") as replay:
+                replay.cookies.set("cinedata_refresh", original)
+                assert (await replay.post(f"{auth}/renovar", headers=header)).status_code == 401
+            assert (await client.post(f"{auth}/sair", headers=header)).status_code == 204
+            assert client.cookies.get("cinedata_refresh") is None
+            client.cookies.set("cinedata_refresh", current)
+            assert (await client.post(f"{auth}/renovar", headers=header)).status_code == 401
+    finally:
+        app.dependency_overrides.clear()

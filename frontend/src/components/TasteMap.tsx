@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCatalogMobile } from '../hooks/useCatalogMobile'
 import { obterMapaGostos, obterMapaGostosEmCache } from '../api/client'
 import type { MapaGostos, NoMapaGostos } from '../types/api'
 import { Icon } from './Icon'
+import { MobileRequestState } from './MobileRequestState'
 
 const PALETA_DE_GENEROS = ['#ff528f', '#c48aff', '#35e3ef', '#ffd45b', '#6bed99', '#ff985c']
 
@@ -32,7 +34,29 @@ function distribuir(nos: NoMapaGostos[]): Map<string, Posicao> {
   return resultado
 }
 
+const CORES_MAPA_COMPACTO = ['#ff7a84', '#afa3ff']
+
+function distribuirCompacto(nos: NoMapaGostos[]) {
+  const avaliados = nos.filter((no) => no.tipo === 'avaliado')
+  const recomendados = nos.filter((no) => no.tipo === 'recomendado')
+  const posicoes = new Map<string, Posicao>()
+  const denso = nos.length > 8 || avaliados.length > 4
+  if (denso) {
+    nos.forEach((no, indice) => posicoes.set(no.id, { x: 46 + (indice % 4) * 86, y: 65 + Math.floor(indice / 4) * 81 }))
+    return { posicoes, altura: Math.max(300, 40 + Math.ceil(nos.length / 4) * 81), denso }
+  }
+  avaliados.forEach((no, indice) => {
+    const x = avaliados.length === 1 ? 175 : 108 + (indice % 2) * 134
+    const y = avaliados.length <= 2 ? 157 : 114 + Math.floor(indice / 2) * 77
+    posicoes.set(no.id, { x, y })
+  })
+  const pontos = [{ x: 67, y: 66 }, { x: 67, y: 245 }, { x: 282, y: 245 }, { x: 282, y: 66 }, { x: 173, y: 66 }, { x: 173, y: 245 }, { x: 37, y: 157 }, { x: 311, y: 157 }]
+  recomendados.forEach((no, indice) => posicoes.set(no.id, pontos[indice]))
+  return { posicoes, altura: 300, denso }
+}
+
 export function TasteMap({ onOpenMovie, revision = 0 }: { onOpenMovie: (id: string) => void; revision?: number }) {
+  const compacto = useCatalogMobile()
   const [busca, setBusca] = useState('')
   const [dados, setDados] = useState<MapaGostos | null>(
     () => obterMapaGostosEmCache({ limiteNos: 24, vizinhosPorFilme: 3 }),
@@ -65,7 +89,13 @@ export function TasteMap({ onOpenMovie, revision = 0 }: { onOpenMovie: (id: stri
     }
   }, [excluir, tentativa, revision])
 
-  const posicoes = useMemo(() => distribuir(dados?.nos ?? []), [dados])
+  const malha = useMemo(() => compacto ? distribuirCompacto(dados?.nos ?? []) : {
+    posicoes: distribuir(dados?.nos ?? []), altura: 550, denso: false,
+  }, [compacto, dados])
+  const coresCompactas = useMemo(() => new Map(
+    (dados?.nos ?? []).filter((no) => no.tipo === 'avaliado').map((no, indice) => [no.id, CORES_MAPA_COMPACTO[indice % CORES_MAPA_COMPACTO.length]]),
+  ), [dados])
+  const { posicoes } = malha
   const ativo = foco ?? selecionado?.id
   const nosPorId = useMemo(
     () => new Map((dados?.nos ?? []).map((no) => [no.id, no])),
@@ -93,7 +123,13 @@ export function TasteMap({ onOpenMovie, revision = 0 }: { onOpenMovie: (id: stri
         .map((no) => no.id),
     )
   }, [busca, dados])
-  const corDaOrigem = (id: string) => corDoGenero(nosPorId.get(id)?.genero_principal ?? null)
+  const corDaOrigem = (id: string) => compacto ? coresCompactas.get(id) ?? CORES_MAPA_COMPACTO[0] : corDoGenero(nosPorId.get(id)?.genero_principal ?? null)
+  function tentarNovamente() {
+    setErro('')
+    setCarregando(true)
+    setTentativa((valor) => valor + 1)
+  }
+
   function atualizar() {
     setCarregando(true)
     setErro('')
@@ -110,17 +146,20 @@ export function TasteMap({ onOpenMovie, revision = 0 }: { onOpenMovie: (id: stri
         <div>
           <p className="eyebrow"><span className="red-line" />DESCOBERTA PESSOAL</p>
           <h1>Mapa de gostos</h1>
+          <p className="taste-map-mobile-intro">Filmes e afinidades a partir do seu histórico.</p>
         </div>
       </header>
 
       <div className="taste-map-content">
         <section className="taste-map-controls" aria-label="Controles do mapa de gostos">
           <label className="taste-map-search"><Icon name="search" /><span className="sr-only">Pesquisar dentro do mapa</span><input value={busca} onChange={(event) => setBusca(event.target.value)} placeholder="Buscar um filme na malha" /></label>
-          <button className="taste-map-refresh" type="button" disabled={carregando} onClick={atualizar}>↻ {carregando ? 'Buscando sugestões…' : 'Atualizar mapa'}</button>
+          {!compacto && <button className="taste-map-refresh" type="button" disabled={carregando} onClick={atualizar}>↻ {carregando ? 'Buscando sugestões…' : 'Atualizar mapa'}</button>}
         </section>
 
         {erro ? (
-          <section className="taste-map-state" role="alert"><h2>O mapa não pôde ser aberto.</h2><p>{erro}</p><button className="button button-outline" type="button" onClick={() => setTentativa((valor) => valor + 1)}>Tentar novamente</button></section>
+          compacto ? <MobileRequestState title="O mapa não pôde ser aberto"
+            text="Tente carregar suas recomendações novamente." onRetry={tentarNovamente} /> :
+          <section className="taste-map-state" role="alert"><h2>O mapa não pôde ser aberto.</h2><p>{erro}</p><button className="button button-outline" type="button" onClick={tentarNovamente}>Tentar novamente</button></section>
         ) : !dados ? (
           <section className="taste-map-loading" aria-label="Montando o mapa de gostos"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></section>
         ) : dados.total_avaliados === 0 ? (
@@ -130,13 +169,19 @@ export function TasteMap({ onOpenMovie, revision = 0 }: { onOpenMovie: (id: stri
         ) : (
           <section className="taste-map-workspace" aria-busy={carregando} aria-label="Grafo de filmes avaliados e recomendações">
             <div className="taste-map-graph-wrap">
-              <svg className="taste-map-graph" viewBox="0 0 1000 550" role="group" aria-label="Grafo direcionado do seu mapa de gostos">
+              {compacto && <div className="taste-map-key" aria-hidden="true"><span>● Avaliado</span><span>○ Sugestão</span></div>}
+              <svg className="taste-map-graph" viewBox={`0 0 ${compacto ? 350 : 1000} ${malha.altura}`} role="group" aria-label="Grafo direcionado do seu mapa de gostos">
                 <defs>
-                  {PALETA_DE_GENEROS.concat('#a47adf').map((cor) => <marker key={cor} id={`arrow-${cor.slice(1)}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" style={{ fill: cor }} /></marker>)}
-                  {dados.nos.filter((no) => no.url_poster).map((no) => <clipPath id={`clip-${no.id}`} key={`clip-${no.id}`}><circle cx="0" cy="0" r="14" /></clipPath>)}
+                  {PALETA_DE_GENEROS.concat('#a47adf', CORES_MAPA_COMPACTO).map((cor) => <marker key={cor} id={`arrow-${cor.slice(1)}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" style={{ fill: cor }} /></marker>)}
+                  {dados.nos.filter((no) => no.url_poster).map((no) => <clipPath id={`clip-${no.id}`} key={`clip-${no.id}`}><circle cx="0" cy="0" r={compacto ? 17 : 14} /></clipPath>)}
                 </defs>
-                <circle className="taste-map-orbit taste-map-orbit--inner" cx="500" cy="275" r="170" />
-                <ellipse className="taste-map-orbit" cx="500" cy="275" rx="390" ry="205" />
+                {!compacto ? <>
+                  <circle className="taste-map-orbit taste-map-orbit--inner" cx="500" cy="275" r="170" />
+                  <ellipse className="taste-map-orbit" cx="500" cy="275" rx="390" ry="205" />
+                </> : !malha.denso && <>
+                  <ellipse className="taste-map-orbit taste-map-orbit--inner" cx="175" cy="165" rx="100" ry="74" />
+                  <ellipse className="taste-map-orbit" cx="175" cy="154" rx="157" ry="106" />
+                </>}
                 {dados.arestas.map((aresta) => {
                   const origem = posicoes.get(aresta.origem)
                   const destino = posicoes.get(aresta.destino)
@@ -152,19 +197,20 @@ export function TasteMap({ onOpenMovie, revision = 0 }: { onOpenMovie: (id: stri
                   const posicao = posicoes.get(no.id)
                   if (!posicao) return null
                   const origem = origemPorDestino.get(no.id)
-                  const cor = origem ? corDaOrigem(origem) : corDoGenero(no.genero_principal)
+                  const cor = corDaOrigem(origem ?? no.id)
                   const apagado = (ativo && !relacionados.has(no.id)) || (busca.trim() && !encontrados.has(no.id))
                   return <g className={`taste-map-node taste-map-node--${no.tipo} ${selecionado?.id === no.id ? 'is-selected' : ''}`} style={{ '--node-color': cor, opacity: apagado ? 0.22 : 1 } as CSSProperties} key={no.id} transform={`translate(${posicao.x} ${posicao.y})`} tabIndex={0} role="button" aria-label={`Abrir ${no.titulo}`} aria-pressed={selecionado?.id === no.id} onMouseEnter={() => setFoco(no.id)} onMouseLeave={() => setFoco(null)} onFocus={() => setFoco(no.id)} onBlur={() => setFoco(null)} onClick={() => setSelecionado(selecionado?.id === no.id ? null : no)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelecionado(no) } }}>
+                    {compacto && <circle r="26" fill="transparent" />}
                     <circle className="taste-map-node-halo" r="25" />
-                    <circle className="taste-map-node-ring" r={no.tipo === 'avaliado' ? 22 : 19} style={{ stroke: cor }} />
-                    {no.url_poster ? <image href={no.url_poster} x="-14" y="-21" width="28" height="42" preserveAspectRatio="xMidYMid slice" clipPath={`url(#clip-${no.id})`} /> : <circle className="taste-map-node-fallback" r="13" style={{ fill: no.tipo === 'avaliado' ? cor : undefined }} />}
-                    {no.tipo === 'avaliado' && <text className="taste-map-score" y="36">{no.nota_usuario?.toFixed(1)}</text>}
-                    <text className="taste-map-label" y={no.tipo === 'avaliado' ? 51 : 35}>{encurtar(no.titulo)}</text>
+                    <circle className="taste-map-node-ring" r={compacto ? 20 : no.tipo === 'avaliado' ? 22 : 19} style={{ stroke: cor }} />
+                    {no.url_poster ? <image href={no.url_poster} x={compacto ? -18 : -14} y={compacto ? -23 : -21} width={compacto ? 36 : 28} height={compacto ? 46 : 42} preserveAspectRatio="xMidYMid slice" clipPath={`url(#clip-${no.id})`} /> : <circle className="taste-map-node-fallback" r="13" style={{ fill: no.tipo === 'avaliado' ? cor : undefined }} />}
+                    {no.tipo === 'avaliado' && <text className="taste-map-score" x={compacto && !malha.denso ? 26 : 0} y={compacto && !malha.denso ? 13 : 36}>{no.nota_usuario?.toFixed(1).replace('.', compacto ? ',' : '.')}</text>}
+                    <text className="taste-map-label" x={compacto && !malha.denso && no.tipo === 'avaliado' ? 26 : 0} y={compacto && !malha.denso ? no.tipo === 'avaliado' ? -3 : posicao.y < 100 ? -27 : 36 : no.tipo === 'avaliado' ? 51 : 35}>{compacto && malha.denso && no.titulo.length > 14 ? `${no.titulo.slice(0, 12)}…` : compacto && no.tipo === 'avaliado' && posicao.x > 200 && no.titulo.length > 13 ? `${no.titulo.slice(0, 11)}…` : encurtar(no.titulo)}</text>
                   </g>
                 })}
               </svg>
             </div>
-            <aside className="taste-map-inspector" aria-live="polite">
+            {(!compacto || selecionado) && <aside className="taste-map-inspector" aria-live="polite">
               {selecionado ? <>
                 {selecionado.url_poster ? <img src={selecionado.url_poster} alt="" /> : <span className="taste-map-inspector-fallback"><Icon name="film" /></span>}
                 <p className="eyebrow">{selecionado.tipo === 'avaliado' ? 'SEU OLHAR' : 'SUGESTÃO PRÓXIMA'}</p>
@@ -175,9 +221,13 @@ export function TasteMap({ onOpenMovie, revision = 0 }: { onOpenMovie: (id: stri
                 {selecionado.tipo === 'recomendado' && <small>Vem de: {dados.arestas.filter((aresta) => aresta.destino === selecionado.id).map((aresta) => dados.nos.find((no) => no.id === aresta.origem)?.titulo).join(' · ')}</small>}
                 <button className="button button-outline" type="button" onClick={() => onOpenMovie(selecionado.id)}>Ver filme <Icon name="arrow" /></button>
               </> : <><span className="taste-map-inspector-hint">+</span><h2>Escolha um ponto</h2><p>Clique em um filme para ver o caminho que o trouxe até sua malha.</p></>}
-            </aside>
+            </aside>}
           </section>
         )}
+        {compacto && <div className="taste-map-mobile-actions">
+          {dados && dados.total_avaliados > 0 && !selecionado && <p>Toque em um filme para explorar a conexão.</p>}
+          <button className="taste-map-refresh" type="button" disabled={carregando} onClick={atualizar}>{carregando ? 'Buscando sugestões…' : 'Atualizar mapa'}</button>
+        </div>}
         {dados && dados.total_avaliados > 0 && !dados.nos.some((no) => no.tipo === 'recomendado') && <p role="status" className="taste-map-footnote">Não há outras sugestões compatíveis nesta rodada. Avalie mais filmes para explorar novos caminhos.</p>}
         {dados && dados.total_avaliados > 0 && <p className="taste-map-footnote"><b>{dados.total_avaliados}</b> {dados.total_avaliados === 1 ? 'filme avaliado alimenta' : 'filmes avaliados alimentam'} este mapa. Avalie algo novo para recalcular suas conexões.</p>}
       </div>

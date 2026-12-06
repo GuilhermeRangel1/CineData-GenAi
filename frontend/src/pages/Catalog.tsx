@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { MobileRequestState } from '../components/MobileRequestState'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { listarFilmes, obterPaginaFilmesEmCache } from '../api/client'
 import { Icon } from '../components/Icon'
 import { MovieCard } from '../components/MovieCard'
+import { useCatalogMobile } from '../hooks/useCatalogMobile'
 import { useResource } from '../hooks/useResource'
 
 const genres = [
@@ -14,6 +16,28 @@ const genres = [
   ['Thriller', 'Suspense'],
 ] as const
 
+const emptyAdvanced = {
+  pessoa: '',
+  produtora: '',
+  ano_inicial: '',
+  ano_final: '',
+  duracao_minima: '',
+  duracao_maxima: '',
+  nota_minima: '',
+}
+
+function normalizeAdvanced(filters: typeof emptyAdvanced) {
+  const pessoa = filters.pessoa.trim()
+  const produtora = filters.produtora.trim()
+  return {
+    ...filters,
+    pessoa: pessoa.length >= 3 ? pessoa : '',
+    produtora: produtora.length >= 3 ? produtora : '',
+    ano_inicial: /^\d{4}$/.test(filters.ano_inicial) ? filters.ano_inicial : '',
+    ano_final: /^\d{4}$/.test(filters.ano_final) ? filters.ano_final : '',
+  }
+}
+
 export function Catalog({
   genre,
   onGenre,
@@ -25,44 +49,63 @@ export function Catalog({
   onOpen: (id: string) => void
   revision?: number
 }) {
+  const mobile = useCatalogMobile()
+  const selectedGenre = genre && (genres.find(([value]) => value === genre)?.[1] ?? genre)
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [order, setOrder] = useState('relevance')
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [advanced, setAdvanced] = useState({
-    pessoa: '',
-    produtora: '',
-    ano_inicial: '',
-    ano_final: '',
-    duracao_minima: '',
-    duracao_maxima: '',
-    nota_minima: '',
-  })
-  const [appliedAdvanced, setAppliedAdvanced] = useState(advanced)
+  const [advanced, setAdvanced] = useState(emptyAdvanced)
+  const [appliedAdvanced, setAppliedAdvanced] = useState(emptyAdvanced)
+  const [draftOrder, setDraftOrder] = useState(order)
+  const genreMenu = useRef<HTMLDetailsElement>(null)
+  const filterTrigger = useRef<HTMLButtonElement>(null)
+  const catalogHeading = useRef<HTMLHeadingElement>(null)
+  const FilterPanel = mobile ? 'dialog' : 'div'
+
   useEffect(() => {
+    if (!mobile) return
+    function dismissOutside(event: PointerEvent) {
+      const menu = genreMenu.current
+      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false
+    }
+    function dismissKey(event: KeyboardEvent) {
+      const menu = genreMenu.current
+      if (event.key !== 'Escape' || !menu?.open) return
+      menu.open = false
+      if (menu.contains(document.activeElement)) menu.querySelector('summary')?.focus()
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('keydown', dismissKey)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('keydown', dismissKey)
+    }
+  }, [mobile])
+
+  function applyFilters(filters: typeof emptyAdvanced, nextOrder = order) {
+    setAppliedAdvanced(normalizeAdvanced(filters))
+    setOrder(nextOrder)
+    setPage(1)
+  }
+
+  function closeMobileFilters() {
+    setAdvancedOpen(false)
+    requestAnimationFrame(() => filterTrigger.current?.focus({ preventScroll: true }))
+  }
+
+  useEffect(() => {
+    if (mobile) return
     const timer = window.setTimeout(() => {
-      const pessoa = advanced.pessoa.trim()
-      const produtora = advanced.produtora.trim()
-      const anoInicial = advanced.ano_inicial.trim()
-      const anoFinal = advanced.ano_final.trim()
-      const next = {
-        ...advanced,
-        pessoa: pessoa.length >= 3 ? pessoa : '',
-        produtora: produtora.length >= 3 ? produtora : '',
-        ano_inicial: /^\d{4}$/.test(anoInicial) ? anoInicial : '',
-        ano_final: /^\d{4}$/.test(anoFinal) ? anoFinal : '',
-      }
-      const unchanged = Object.keys(next).every(
-        (key) => appliedAdvanced[key as keyof typeof appliedAdvanced] === next[key as keyof typeof next],
-      )
-      if (!unchanged) {
+      const next = normalizeAdvanced(advanced)
+      if (Object.keys(next).some((key) => appliedAdvanced[key as keyof typeof next] !== next[key as keyof typeof next])) {
         setAppliedAdvanced(next)
         setPage(1)
       }
     }, 450)
     return () => clearTimeout(timer)
-  }, [advanced, appliedAdvanced])
+  }, [advanced, appliedAdvanced, mobile])
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setQuery(search.trim())
@@ -115,13 +158,18 @@ export function Catalog({
     setPage(Math.max(1, meta.total_paginas))
   function changePage(value: number) {
     setPage(value)
+    if (mobile) {
+      catalogHeading.current?.focus({ preventScroll: true })
+      catalogHeading.current?.scrollIntoView({ block: 'start' })
+    }
   }
   return (
     <section className="catalog-section" id="catalogo" aria-labelledby="catalog-title">
       <div className="catalog-heading">
         <div>
           <p className="eyebrow">ENCONTRE SUA PRÓXIMA HISTÓRIA</p>
-          <h2 id="catalog-title">O cinema não acaba aqui.</h2>
+          <h2 id="catalog-title" ref={catalogHeading} tabIndex={mobile ? -1 : undefined}>{mobile ? 'Catálogo' : 'O cinema não acaba aqui.'}</h2>
+          {mobile && <p className="catalog-subtitle">O cinema não acaba aqui.</p>}
         </div>
         <label className="search">
           <Icon name="search" />
@@ -136,7 +184,7 @@ export function Catalog({
         </label>
       </div>
       <div className="catalog-toolbar">
-        <div className="genre-filters" aria-label="Filtrar por gênero">
+        {!mobile && <div className="genre-filters" aria-label="Filtrar por gênero">
           {genres.map(([value, label]) => (
             <button
               key={value}
@@ -149,8 +197,24 @@ export function Catalog({
               {label}
             </button>
           ))}
-        </div>
-        <label className="sort-control">
+        </div>}
+        {mobile && <details className="catalog-genres" ref={genreMenu}>
+          <summary aria-label={genre ? `Gêneros: ${selectedGenre}` : 'Gêneros'}>
+            {selectedGenre || 'Gêneros'}
+          </summary>
+          <div>{genres.map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={genre === value} onClick={(event) => {
+              setPage(1)
+              onGenre(value)
+              const control = event.currentTarget.closest('details')
+              if (control) {
+                control.open = false
+                control.querySelector('summary')?.focus()
+              }
+            }}>{label}</button>
+          ))}</div>
+        </details>}
+        {!mobile && <label className="sort-control">
           <span className="sr-only">Ordenar filmes</span>
           <select
             value={order}
@@ -163,18 +227,47 @@ export function Catalog({
             <option value="recent">Mais recentes</option>
             <option value="title">Título: A–Z</option>
           </select>
-        </label>
+        </label>}
         <button
+          ref={filterTrigger}
           className="advanced-filter-trigger"
           aria-expanded={advancedOpen}
           aria-controls="advanced-catalog-filters"
-          onClick={() => setAdvancedOpen((value) => !value)}
+          onClick={() => {
+            if (mobile) {
+              setAdvanced(appliedAdvanced)
+              setDraftOrder(order)
+            }
+            setAdvancedOpen((value) => !value)
+          }}
         >
           <Icon name="filter" /> Filtros avançados
         </button>
       </div>
       {advancedOpen && (
-        <div className="advanced-filters" id="advanced-catalog-filters">
+        <FilterPanel className="advanced-filters" id="advanced-catalog-filters"
+          aria-label={mobile ? 'Filtros avançados' : undefined}
+          ref={(panel: HTMLElement | null) => {
+            if (panel instanceof HTMLDialogElement && !panel.open) panel.showModal()
+          }}
+          onCancel={mobile ? (event) => { event.preventDefault(); closeMobileFilters() } : undefined}>
+
+          {mobile && <>
+          <div className="mobile-catalog-only catalog-filter-panel-title">
+            <button type="button" className="button" onClick={closeMobileFilters} aria-label="Voltar">←</button>
+            <span>Catálogo · Filtros avançados</span>
+            <h2>Filtros</h2>
+            <p>Combine os filtros para refinar os resultados.</p>
+          </div>
+          <label className="mobile-catalog-only mobile-advanced-select">
+            Ordenação
+            <select value={draftOrder} onChange={(event) => setDraftOrder(event.target.value)}>
+              <option value="relevance">Mais relevantes</option>
+              <option value="recent">Mais recentes</option>
+              <option value="title">Título: A–Z</option>
+            </select>
+          </label>
+          </>}
           <label>
             Pessoa
             <input
@@ -194,21 +287,23 @@ export function Catalog({
             />
           </label>
           <label>
-            Ano, de
+            {mobile ? 'Ano inicial' : 'Ano, de'}
             <input
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
+              placeholder={mobile ? 'Ex.: 2010' : undefined}
               value={advanced.ano_inicial}
               onChange={(event) => setAdvanced((value) => ({ ...value, ano_inicial: event.target.value.replace(/[^\d]/g, '') }))}
             />
           </label>
           <label>
-            Ano, até
+            {mobile ? 'Ano final' : 'Ano, até'}
             <input
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
+              placeholder={mobile ? 'Ex.: 2024' : undefined}
               value={advanced.ano_final}
               onChange={(event) => setAdvanced((value) => ({ ...value, ano_final: event.target.value.replace(/[^\d]/g, '') }))}
             />
@@ -250,24 +345,35 @@ export function Catalog({
             <button
               className="button button-ghost"
               onClick={() => {
-                setAdvanced({ pessoa: '', produtora: '', ano_inicial: '', ano_final: '', duracao_minima: '', duracao_maxima: '', nota_minima: '' })
-                setPage(1)
+                setAdvanced(emptyAdvanced)
+                if (mobile) {
+                  applyFilters(emptyAdvanced)
+                  closeMobileFilters()
+                } else setPage(1)
               }}
             >
               Limpar extras
             </button>
+            {mobile && <button type="button" className="button catalog-apply" onClick={() => {
+              applyFilters(advanced, draftOrder)
+              closeMobileFilters()
+            }}>Ver resultados</button>}
           </div>
-        </div>
+        </FilterPanel>
       )}
       <div aria-busy={aguardandoPagina}>
-        <p className="result-count" role="status">
+        {(!mobile || (!aguardandoPagina && !error)) && <p className="result-count" role="status">
           {aguardandoPagina
             ? 'Buscando histórias…'
             : error
               ? 'Catálogo indisponível'
               : `${(dadosExibidos?.meta.total_itens ?? 0).toLocaleString('pt-BR')} ${dadosExibidos?.meta.total_itens === 1 ? 'filme' : 'filmes'}${query ? ` para “${query}”` : ' para descobrir'}`}
-        </p>
-        {error ? (
+        </p>}
+        {mobile && error ? (
+          <MobileRequestState title="Catálogo indisponível" text="Não foi possível carregar os filmes." onRetry={retry} />
+        ) : mobile && aguardandoPagina ? (
+          <MobileRequestState text="Buscando filmes…" />
+        ) : error ? (
           <div className="empty-state" role="alert">
             <Icon name="film" />
             <h3>Uma pausa na sessão.</h3>
@@ -299,7 +405,8 @@ export function Catalog({
                   setQuery('')
                   setPage(1)
                   onGenre('')
-                  setAdvanced({ pessoa: '', produtora: '', ano_inicial: '', ano_final: '', duracao_minima: '', duracao_maxima: '', nota_minima: '' })
+                  setAdvanced(emptyAdvanced)
+                  if (mobile) applyFilters(emptyAdvanced)
                 }}
               >
                 Limpar filtros

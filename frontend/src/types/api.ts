@@ -227,6 +227,7 @@ export interface ConsultaCatalogo {
 export interface TmdbResultado {
   id: number
   titulo: string
+  titulo_original?: string | null
   ano_lancamento: number | null
   url_poster: string | null
 }
@@ -599,6 +600,7 @@ export interface PerfilPublico {
   avatar_url: string | null
   quantidade_amigos: number
   avaliacoes: (AvaliacaoLeitura & { filme: FilmeResumo })[]
+  quantidade_listas: number
   listas_publicas: { id: string; nome: string; quantidade_filmes: number; filmes: FilmeResumo[] }[]
   comunidades: { id: string; nome: string; descricao: string }[]
 }
@@ -609,6 +611,7 @@ export interface PerfilProprio {
   avatar_url: string | null
   quantidade_amigos: number
   avaliacoes: (AvaliacaoLeitura & { filme: FilmeResumo })[]
+  quantidade_listas: number
   listas: {
     id: string
     nome: string

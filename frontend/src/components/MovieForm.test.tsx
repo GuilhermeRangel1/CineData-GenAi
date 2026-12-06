@@ -62,6 +62,12 @@ describe('Formulário de filme', () => {
     expect(createPayload(movieFields(movie))).not.toHaveProperty('produtoras')
   })
 
+  it('envia o ano da data de lançamento quando o ano está em branco', () => {
+    const fields = { ...movieFields(movie), ano_lancamento: '', data_lancamento: '2020-01-01' }
+    expect(validateMovie(fields)).toEqual({})
+    expect(createPayload(fields)).toMatchObject({ ano_lancamento: 2020, data_lancamento: '2020-01-01' })
+  })
+
   it('mostra validação, foca o primeiro campo e não chama a API', async () => {
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
@@ -148,7 +154,9 @@ describe('Formulário de filme', () => {
   it('preenche apenas campos vazios com o resultado escolhido no TMDB', async () => {
     const fetcher = vi.fn((url: string) => {
       if (url.includes('/busca'))
-        return json([{ id: 4935, titulo: 'O Castelo Animado', ano_lancamento: 2004, url_poster: null }])
+        return json([
+          { id: 4935, titulo: 'O Castelo Animado', titulo_original: 'Howl’s Moving Castle', ano_lancamento: 2004, url_poster: null },
+        ])
       return json({
         titulo: 'O Castelo Animado', diretor: 'Hayao Miyazaki', generos: ['Animação', 'Fantasia'],
         sinopse: 'Uma jovem encontra um castelo.', ano_lancamento: 2004, data_lancamento: '2004-11-20',
@@ -162,7 +170,8 @@ describe('Formulário de filme', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Buscar dados no TMDB' }))
     await userEvent.type(screen.getByLabelText('Título no TMDB'), 'Castelo')
     await userEvent.click(screen.getByRole('button', { name: 'Buscar' }))
-    await userEvent.click(await screen.findByRole('button', { name: /O Castelo Animado/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /O Castelo Animado.*Howl’s Moving Castle.*2004/ }))
+    expect(fetcher).toHaveBeenLastCalledWith(expect.stringMatching(/\/4935$/), expect.any(Object))
     expect(await screen.findByRole('status')).toHaveTextContent('Alterações manuais são preservadas')
     expect(screen.getByLabelText('Título *')).toHaveValue('Meu título manual')
     expect(screen.getByLabelText('Diretor *')).toHaveValue('Hayao Miyazaki')

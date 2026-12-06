@@ -282,14 +282,17 @@ export function ChatbotResultChart({ metadata, rows }: { metadata: MetadadosGenA
     }
   }
 
-  return <figure ref={chart} className={`chatbot-chart-card chatbot-chart-card--${spec.tema}`}>
+  return <figure ref={chart} className={`chatbot-chart-card chatbot-chart-card--${spec.tema} chatbot-chart-card--${spec.tipo}`}>
     <figcaption>
       <span>Visualização</span>
       <div><strong>{spec.titulo}</strong><button className="chatbot-export-png" type="button" onClick={() => void exportarPng()} disabled={exportando}><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5v9m0 0 3.5-3.5M10 11.5 6.5 8M3.5 13v2.5c0 .55.45 1 1 1h11c.55 0 1-.45 1-1V13" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>{exportando ? 'Gerando…' : 'Baixar PNG'}</button></div>
       <small>{rotuloColuna(spec.colunaValor, metadata)}</small>
     </figcaption>
     {spec.tipo === 'linha' && <GraficoDeLinha pontos={pontosOrdenados} spec={spec} />}
-    {spec.tipo === 'barras' && <GraficoDeBarras pontos={pontosOrdenados} spec={spec} />}
+    {spec.tipo === 'barras' && <>
+      <GraficoDeBarras pontos={pontosOrdenados} spec={spec} />
+      <BarrasCompactas pontos={pontosOrdenados.slice(0, 5)} spec={spec} />
+    </>}
     {spec.tipo === 'rosca' && <GraficoDeRosca pontos={pontosOrdenados} spec={spec} />}
     {spec.tipo === 'dispersao' && <GraficoDeDispersao rows={rows} spec={spec} metadata={metadata} />}
     {metadata.metric === 'interseção dos rankings de bilheteria e lucro' &&
@@ -299,6 +302,17 @@ export function ChatbotResultChart({ metadata, rows }: { metadata: MetadadosGenA
       : `O gráfico mostra os primeiros ${pontos.length} resultados; a tabela contém a lista completa.`}</p>}
     {erroExportacao && <p className="chatbot-chart-export-error" role="alert">{erroExportacao}</p>}
   </figure>
+}
+
+function BarrasCompactas({ pontos, spec }: { pontos: Array<{rotulo: string; valor: number}>; spec: EspecificacaoGrafico }) {
+  const maior = Math.max(1, ...pontos.map((ponto) => Math.abs(ponto.valor)))
+  return <ol className="chatbot-mobile-bars" aria-label={spec.titulo}>
+    {pontos.map((ponto, indice) => <li key={`${ponto.rotulo}-${indice}`}>
+      <strong>{ponto.rotulo}</strong>
+      <span className={ponto.valor < 0 ? 'is-negative' : undefined} aria-hidden="true" style={{width: `${Math.abs(ponto.valor) / maior * 100}%`}} />
+      <small>{formatarCelula(spec.colunaValor, ponto.valor)}</small>
+    </li>)}
+  </ol>
 }
 
 export function temGraficoDeResultado(metadata: MetadadosGenAi, rows: Array<Record<string, unknown>>) {

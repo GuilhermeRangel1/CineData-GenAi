@@ -4,6 +4,8 @@ import type { ComunidadeLeitura, UsuarioLeitura } from '../types/api'
 import { CommunityChat } from './CommunityChat'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
+import { MobileRequestState } from './MobileRequestState'
+import { useCatalogMobile } from '../hooks/useCatalogMobile'
 
 const ACCEPTED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp'])
 
@@ -16,19 +18,31 @@ function readImage(file: File): Promise<string> {
   })
 }
 
-export function CommunityHub({ usuario, onLoginRequested, onOpenMovie, onBusyChange }: {
+export function CommunityHub({ usuario, onLoginRequested, onOpenMovie, onBusyChange, adminAction }: {
   usuario: UsuarioLeitura | null
   onLoginRequested: () => void
   onOpenMovie: (id: string) => void
   onBusyChange?: (busy: boolean) => void
+  adminAction?: 'create' | 'edit' | 'delete' | 'moderate'
 }) {
   const [communities, setCommunities] = useState<ComunidadeLeitura[]>([])
   const [selected, setSelected] = useState<ComunidadeLeitura | null>(null)
+  const [moderationReview, setModerationReview] = useState<'publicacao' | 'comentario' | null>(null)
   const [visibleCount, setVisibleCount] = useState(4)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const mobile = useCatalogMobile()
+
+  function retryLoad() {
+    setLoadError('')
+    setLoading(true)
+    setLoadAttempt((attempt) => attempt + 1)
+  }
   const [busy, setBusy] = useState(false)
-  const [editor, setEditor] = useState<'create' | ComunidadeLeitura | null>(null)
+  const activeAdminAction = usuario?.role === 'admin' ? adminAction : undefined
+  const [editor, setEditor] = useState<'create' | ComunidadeLeitura | null>(activeAdminAction === 'create' ? 'create' : null)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [image, setImage] = useState<string | null>(null)
@@ -40,10 +54,10 @@ export function CommunityHub({ usuario, onLoginRequested, onOpenMovie, onBusyCha
     const controller = new AbortController()
     void listarComunidades(controller.signal)
       .then(setCommunities)
-      .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message) })
+      .catch((failure: Error) => { if (!controller.signal.aborted) setLoadError(failure.message) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [])
+  }, [loadAttempt])
 
   useEffect(() => {
     if (visibleCount > previousCount.current) {
@@ -53,11 +67,18 @@ export function CommunityHub({ usuario, onLoginRequested, onOpenMovie, onBusyCha
     }
   }, [visibleCount])
 
+  const choosingModeration = mobile && activeAdminAction === 'moderate' && !moderationReview
+  function closeCommunity() {
+    setSelected(null)
+    setModerationReview(null)
+  }
+
+  const cardActionLabel = activeAdminAction === 'edit' ? 'Editar' : activeAdminAction === 'delete' ? 'Excluir' : activeAdminAction === 'moderate' ? 'Moderar' : 'Entrar'
   const ordered = [...communities].sort((a, b) => b.visualizacoes - a.visualizacoes || a.nome.localeCompare(b.nome, 'pt-BR'))
 
   async function openCommunity(community: ComunidadeLeitura) {
     await manage(async () => {
-      if (usuario) {
+      if (usuario && activeAdminAction !== 'moderate') {
         const members = await listarMembrosComunidade(community.id)
         if (!members.some((member) => member.id === usuario.id)) {
           try { await entrarNaComunidade(community.id) }
@@ -78,6 +99,17 @@ export function CommunityHub({ usuario, onLoginRequested, onOpenMovie, onBusyCha
     setDescription(community === 'create' ? '' : community.descricao)
     setImage(community === 'create' ? null : community.imagem_url)
     setEditor(community)
+  }
+
+  function selectCard(community: ComunidadeLeitura) {
+    if (activeAdminAction === 'edit') {
+      openEditor(community)
+    } else if (activeAdminAction === 'delete') {
+      setError('')
+      setDeleting(community)
+    } else {
+      void openCommunity(community)
+    }
   }
 
   function chooseImage(event: ChangeEvent<HTMLInputElement>) {
@@ -118,12 +150,16 @@ export function CommunityHub({ usuario, onLoginRequested, onOpenMovie, onBusyCha
         <div>
           <p className="eyebrow"><span className="red-line" />CINEMA É EXPERIÊNCIA COLETIVA</p>
           <h1>Comunidades</h1>
+          <p className="social-mobile-only social-page-intro">Encontre conversas sobre o que você assiste.</p>
         </div>
         {usuario?.role === 'admin' && <button className="button button-light" onClick={() => openEditor('create')}>+ Nova comunidade</button>}
       </header>
       <div className="community-content">
         {error && !editor && !deleting && <p className="form-error" role="alert">{error}</p>}
-        {loading ? <p role="status">Carregando comunidades…</p> : communities.length === 0 ? (
+        {!mobile && loadError && <p className="form-error" role="alert">{loadError}</p>}
+        {loading ? (mobile ? <MobileRequestState text="Carregando comunidades…" /> : <p role="status">Carregando comunidades…</p>) : mobile && loadError ? (
+          <MobileRequestState title="Não foi possível carregar" text="Verifique a conexão e tente outra vez." onRetry={retryLoad} />
+        ) : communities.length === 0 ? (
           <div className="community-empty"><h2>A primeira conversa começa aqui.</h2><p>{usuario?.role === 'admin' ? 'Crie uma comunidade para começar.' : 'As comunidades aparecerão aqui assim que forem criadas.'}</p></div>
         ) : (
           <section aria-labelledby="community-discovery-title">
@@ -136,7 +172,7 @@ export function CommunityHub({ usuario, onLoginRequested, onOpenMovie, onBusyCha
                     <h3>{community.nome}</h3><p>{community.descricao}</p>
                     <div className="community-card-bottom">
                       <span>{community.quantidade_membros} {community.quantidade_membros === 1 ? 'membro' : 'membros'}</span>
-                      <button className="button community-enter" disabled={busy} aria-label={`Entrar em ${community.nome}`} onClick={() => void openCommunity(community)}>Entrar <span aria-hidden="true">↗</span></button>
+                      <button className="button community-enter" disabled={busy} aria-label={`${cardActionLabel}${cardActionLabel === 'Entrar' ? ' em' : ''} ${community.nome}`} onClick={() => selectCard(community)}>{cardActionLabel} <span aria-hidden="true">↗</span></button>
                     </div>
                   </div>
                   {usuario?.role === 'admin' && <div className="community-card-admin"><button className="text-button" onClick={() => openEditor(community)}>Editar</button><button className="text-button danger-text" onClick={() => { setError(''); setDeleting(community) }}>Excluir</button></div>}
@@ -147,7 +183,18 @@ export function CommunityHub({ usuario, onLoginRequested, onOpenMovie, onBusyCha
           </section>
         )}
       </div>
-      {selected && <CommunityChat key={selected.id} community={selected} usuario={usuario} onClose={() => setSelected(null)} onLoginRequested={onLoginRequested} onOpenMovie={onOpenMovie} onMembershipChange={(delta) => setCommunities((items) => items.map((item) => item.id === selected.id ? { ...item, quantidade_membros: Math.max(0, item.quantidade_membros + delta) } : item))} />}
+      {selected && choosingModeration && (
+        <Dialog title="Moderação" className="community-moderation-picker" onClose={closeCommunity}>
+          <h2>Moderação</h2>
+          <p>Escolha o conteúdo da conversa que deseja moderar.</p>
+          <div>
+            <button type="button" className="button button-light" onClick={() => setModerationReview('publicacao')}>Revisar publicação</button>
+            <button type="button" className="button button-outline" onClick={() => setModerationReview('comentario')}>Revisar comentário</button>
+            <button type="button" className="button button-outline" onClick={closeCommunity}>Cancelar</button>
+          </div>
+        </Dialog>
+      )}
+      {selected && !choosingModeration && <CommunityChat key={selected.id} community={selected} usuario={usuario} onClose={closeCommunity} moderationReview={moderationReview} onLoginRequested={onLoginRequested} onOpenMovie={onOpenMovie} onMembershipChange={(delta) => setCommunities((items) => items.map((item) => item.id === selected.id ? { ...item, quantidade_membros: Math.max(0, item.quantidade_membros + delta) } : item))} />}
       {editor && <Dialog title={editor === 'create' ? 'Nova comunidade' : 'Editar comunidade'} className="editor-dialog" busy={busy} onClose={() => setEditor(null)}>
         <form className="community-editor" onSubmit={save}>
           <h2>{editor === 'create' ? 'Nova comunidade' : 'Editar comunidade'}</h2>

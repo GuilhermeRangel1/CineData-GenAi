@@ -1,5 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { atualizarFilme, buscarFilmesTmdb, criarFilme, obterFilmeTmdb } from '../api/client'
+import { useCatalogMobile } from '../hooks/useCatalogMobile'
+import { MobileRequestState } from './MobileRequestState'
+import backArrow from '../assets/mobile/arrow-left.svg'
 import { useMutation } from '../hooks/useMutation'
 import {
   createPayload,
@@ -9,6 +12,8 @@ import {
   type MovieFields,
 } from '../lib/movieForm'
 import type { FilmeDetalhe, TmdbImportacao, TmdbResultado } from '../types/api'
+
+const mediaFields = new Set(['data_lancamento', 'url_poster', 'url_backdrop', 'url_trailer'])
 
 export function MovieForm({
   movie,
@@ -21,6 +26,8 @@ export function MovieForm({
   onCancel: () => void
   onBusyChange: (busy: boolean) => void
 }) {
+  const mobile = useCatalogMobile()
+  const [media, setMedia] = useState(false)
   const [fields, setFields] = useState(() => movieFields(movie))
   const [errors, setErrors] = useState<Partial<Record<keyof MovieFields, string>>>({})
   const [notice, setNotice] = useState('')
@@ -29,7 +36,9 @@ export function MovieForm({
   const [tmdbResults, setTmdbResults] = useState<TmdbResultado[]>([])
   const [tmdbError, setTmdbError] = useState('')
   const [tmdbLoading, setTmdbLoading] = useState(false)
+  const [tmdbSearched, setTmdbSearched] = useState(false)
   const form = useRef<HTMLFormElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const tmdbFields = useRef<Set<keyof MovieFields>>(new Set())
   const { pending, error, run } = useMutation(onBusyChange)
   function submit(event: FormEvent) {
@@ -39,7 +48,11 @@ export function MovieForm({
     setNotice('')
     const first = Object.keys(invalid)[0]
     if (first) {
-      form.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus()
+      const focusError = () => form.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus()
+      if (mobile && media !== mediaFields.has(first)) {
+        setMedia(mediaFields.has(first))
+        requestAnimationFrame(focusError)
+      } else focusError()
       return
     }
     if (movie) {
@@ -50,6 +63,10 @@ export function MovieForm({
       }
       void run(() => atualizarFilme(movie.id, changes), onSaved)
     } else void run(() => criarFilme(createPayload(fields)), onSaved)
+  }
+  function changeMobileStep() {
+    setMedia((shown) => !shown)
+    requestAnimationFrame(() => heading.current?.focus())
   }
   function input(key: keyof MovieFields) {
     return {
@@ -78,6 +95,7 @@ export function MovieForm({
     }
     setTmdbLoading(true)
     setTmdbError('')
+    setTmdbSearched(true)
     try {
       setTmdbResults(await buscarFilmesTmdb(tmdbQuery.trim()))
     } catch (error) {
@@ -105,11 +123,21 @@ export function MovieForm({
       setTmdbLoading(false)
     }
   }
+  const mobileTmdb = mobile && tmdbOpen
+  const tmdbStage = tmdbError ? 'Erro' : tmdbLoading ? 'Buscando' : tmdbSearched ? 'Resultados' : 'Busca'
   return (
-    <div className="editor-body">
+    <div className={`editor-body movie-editor${mobile && media ? ' movie-editor--media' : ''}${mobileTmdb ? ' movie-editor--tmdb' : ''}`}>
+      {mobile && <div className="movie-editor-mobile-header">
+        <button className="button" type="button" aria-label="Voltar" disabled={pending}
+          onClick={mobileTmdb ? () => setTmdbOpen(false) : media ? changeMobileStep : onCancel}><img width={21} height={21} src={backArrow} alt="" /></button>
+        <span>{mobileTmdb ? `TMDB · ${tmdbStage}` : 'Formulário de filme'}</span>
+      </div>}
       <p className="eyebrow">SEU CATÁLOGO, SUAS HISTÓRIAS</p>
-      <h2>{movie ? 'Editar filme' : 'Adicionar filme'}</h2>
-      <p className="muted">
+      <h2 ref={heading} tabIndex={mobile ? -1 : undefined}>
+        {mobileTmdb ? 'Buscar no TMDB' : movie ? 'Editar filme' : 'Adicionar filme'}{mobile && media && !mobileTmdb && ' · Mídia'}
+      </h2>
+      {mobile && <p className="muted">{mobileTmdb ? 'Importe dados para o formulário do filme.' : media ? 'Mídia e trailer' : 'Dados da ficha do catálogo.'}</p>}
+      <p className="muted movie-editor-desktop">
         {movie
           ? 'Ajuste os detalhes desta história.'
           : 'Abra espaço para a próxima grande história.'}{' '}
@@ -122,11 +150,11 @@ export function MovieForm({
           aria-expanded={tmdbOpen}
           onClick={() => setTmdbOpen((value) => !value)}
         >
-          Buscar dados no TMDB
+          {mobile ? 'Buscar no TMDB' : 'Buscar dados no TMDB'}
         </button>
         {tmdbOpen && (
           <div className="tmdb-import__search">
-            <label htmlFor="tmdb-search">Título no TMDB</label>
+            <label htmlFor="tmdb-search">{mobile ? 'Título da busca' : 'Título no TMDB'}</label>
             <div>
               <input
                 id="tmdb-search"
@@ -146,12 +174,23 @@ export function MovieForm({
               </button>
             </div>
             <p>Uma nova escolha atualiza os dados importados; alterações manuais são preservadas.</p>
-            {tmdbError && <p className="form-error" role="alert">{tmdbError}</p>}
+            {tmdbError && (mobile ? <MobileRequestState title="Fonte externa indisponível"
+              text={tmdbError} onRetry={() => void searchTmdb()} /> :
+              <p className="form-error" role="alert">{tmdbError}</p>)}
+            {mobile && tmdbError && <button type="button" className="button button-outline"
+              onClick={() => setTmdbOpen(false)}>Preencher manualmente</button>}
+            {tmdbSearched && !tmdbLoading && !tmdbError && tmdbResults.length === 0 &&
+              <p role="status">Nenhum filme encontrado no TMDB.</p>}
             <div className="tmdb-import__results">
               {tmdbResults.map((result) => (
                 <button key={result.id} type="button" disabled={tmdbLoading} onClick={() => void importFromTmdb(result.id)}>
                   {result.url_poster ? <img src={result.url_poster} alt="" /> : <span className="tmdb-import__poster" />}
-                  <span><strong>{result.titulo}</strong>{result.ano_lancamento && <small>{result.ano_lancamento}</small>}</span>
+                  <span>
+                    <strong>{result.titulo}</strong>
+                    {result.titulo_original && result.titulo_original !== result.titulo &&
+                      <small>{result.titulo_original}</small>}
+                    {result.ano_lancamento && <small>{result.ano_lancamento}</small>}
+                  </span>
                 </button>
               ))}
             </div>
@@ -167,12 +206,12 @@ export function MovieForm({
         <fieldset disabled={pending} className="form-grid">
           <label className="full-field">
             <span id="label-titulo">Título *</span>
-            <input {...input('titulo')} maxLength={500} autoFocus data-initial-focus required />
+            <input {...input('titulo')} maxLength={500} placeholder={mobile ? 'Ex.: Arrival' : undefined} autoFocus data-initial-focus required />
             {message('titulo')}
           </label>
           <label>
             <span id="label-diretor">Diretor{!movie && ' *'}</span>
-            <input {...input('diretor')} maxLength={255} required={!movie} />
+            <input {...input('diretor')} maxLength={255} placeholder={mobile ? 'Nome da pessoa responsável' : undefined} required={!movie} />
             {message('diretor')}
           </label>
           <label>
@@ -210,28 +249,28 @@ export function MovieForm({
               {...input('sinopse')}
               rows={4}
               maxLength={4000}
-              placeholder="O que torna esse filme uma história que fica?"
+              placeholder={mobile ? 'Resumo do filme' : 'O que torna esse filme uma história que fica?'}
             />
             {message('sinopse')}
           </label>
-          <label className="full-field">
+          <label className="full-field movie-media-field">
             <span id="label-data_lancamento">Data de lançamento</span>
             <input {...input('data_lancamento')} type="date" min="1888-01-01" max="2100-12-31" />
             {message('data_lancamento')}
           </label>
-          <label className="full-field">
-            <span id="label-url_poster">Link do pôster</span>
-            <input {...input('url_poster')} type="url" maxLength={2048} placeholder="https://…" />
+          <label className="full-field movie-media-field">
+            <span id="label-url_poster">{mobile ? 'Pôster' : 'Link do pôster'}</span>
+            <input {...input('url_poster')} type="url" maxLength={2048} placeholder={mobile ? 'URL da imagem' : 'https://…'} />
             {message('url_poster')}
           </label>
-          <label className="full-field">
-            <span id="label-url_backdrop">Link da imagem de fundo</span>
-            <input {...input('url_backdrop')} type="url" maxLength={2048} placeholder="https://…" />
+          <label className="full-field movie-media-field">
+            <span id="label-url_backdrop">{mobile ? 'Imagem de fundo' : 'Link da imagem de fundo'}</span>
+            <input {...input('url_backdrop')} type="url" maxLength={2048} placeholder={mobile ? 'URL do backdrop' : 'https://…'} />
             {message('url_backdrop')}
           </label>
-          <label className="full-field">
-            <span id="label-url_trailer">Link do trailer no YouTube</span>
-            <input {...input('url_trailer')} type="url" maxLength={2048} placeholder="https://www.youtube.com/watch?v=…" />
+          <label className="full-field movie-media-field">
+            <span id="label-url_trailer">{mobile ? 'Trailer' : 'Link do trailer no YouTube'}</span>
+            <input {...input('url_trailer')} type="url" maxLength={2048} placeholder={mobile ? 'Link do trailer no YouTube' : 'https://www.youtube.com/watch?v=…'} />
             {message('url_trailer')}
             <span className="field-hint">Opcional. Somente links HTTPS do YouTube são aceitos.</span>
           </label>
@@ -245,11 +284,11 @@ export function MovieForm({
         <div className="form-actions">
           <button
             type="button"
-            className="button button-outline"
-            onClick={onCancel}
+            className="button button-outline movie-editor-step"
+            onClick={mobile ? changeMobileStep : onCancel}
             disabled={pending}
           >
-            Cancelar
+            {mobile ? media ? 'Voltar aos dados' : 'Mídia e trailer' : 'Cancelar'}
           </button>
           <button className="button button-light" disabled={pending}>
             {pending ? 'Salvando…' : movie ? 'Salvar alterações' : 'Cadastrar filme'}

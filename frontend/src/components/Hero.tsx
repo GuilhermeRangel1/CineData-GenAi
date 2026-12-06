@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { MOBILE_LAYOUT_QUERY } from '../hooks/useCatalogMobile'
 import {
   HOME_STILL,
   HOME_TRAILER_ID,
@@ -6,6 +7,9 @@ import {
   type YouTubePlayer,
 } from '../lib/youtube'
 import { Icon } from './Icon'
+import { Dialog } from './Dialog'
+import { MobileTrailer } from './MobileTrailer'
+import mobileStill from '../assets/mobile/hero-spiderverse.png'
 
 const DELAY_DE_ABERTURA_MS = 450
 const DELAY_DE_REVELACAO_MS = 4200
@@ -13,6 +17,7 @@ const PAUSA_ENTRE_REPRODUCOES_MS = 2200
 const REVELACAO_APOS_REINICIO_MS = 650
 
 export function Hero({ onExplore, paused = false }: { onExplore: () => void; paused?: boolean }) {
+  const [mobileTrailer, setMobileTrailer] = useState(false)
   const host = useRef<HTMLDivElement>(null)
   const section = useRef<HTMLElement>(null)
   const delay = useRef<number | null>(null)
@@ -43,6 +48,7 @@ export function Hero({ onExplore, paused = false }: { onExplore: () => void; pau
       setPlaying(false)
     }
     function start() {
+      if (window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return
       if (paused) return
       clearDelay()
       setUnavailable(false)
@@ -194,7 +200,10 @@ export function Hero({ onExplore, paused = false }: { onExplore: () => void; pau
   return (
     <>
       <section className="hero hero--editorial" id="inicio" aria-labelledby="hero-title" ref={section}>
-        <img className="hero-still" src={HOME_STILL} alt="" fetchPriority="high" />
+        <picture>
+          <source media={MOBILE_LAYOUT_QUERY} srcSet={mobileStill} />
+          <img className="hero-still" src={HOME_STILL} alt="" fetchPriority="high" />
+        </picture>
         <div
           className={`hero-video ${ready && playing && !unavailable ? 'is-ready' : ''}`}
           ref={host}
@@ -229,6 +238,7 @@ export function Hero({ onExplore, paused = false }: { onExplore: () => void; pau
             <button className="button button-glass" onClick={onExplore}>
               Explorar animações <Icon name="arrow" />
             </button>
+            <button type="button" className="button mobile-catalog-only hero-trailer" onClick={() => setMobileTrailer(true)}>Trailer</button>
           </div>
           <p className="hero-credit">Seleção editorial · Trailer oficial da Sony Pictures</p>
         </div>
@@ -257,6 +267,15 @@ export function Hero({ onExplore, paused = false }: { onExplore: () => void; pau
           </div>
         </div>
       </section>
+      <a href="#colecoes" className="button mobile-catalog-only hero-mobile-scroll">Descubra outras histórias ↓</a>
+      {mobileTrailer && <Dialog title="Trailer em destaque" onClose={() => setMobileTrailer(false)} className="mobile-editorial-trailer">
+        <header>
+          <button type="button" className="button" onClick={() => setMobileTrailer(false)}>‹</button>
+          <span>Trailer em destaque</span>
+        </header>
+        <h2>Spider-Man: Across the Spider-Verse</h2>
+        <MobileTrailer id={HOME_TRAILER_ID} title="Spider-Man: Across the Spider-Verse" cover={mobileStill} audio />
+      </Dialog>}
     </>
   )
 }

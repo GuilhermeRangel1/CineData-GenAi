@@ -2,10 +2,12 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import TokenInvalidoError
 from app.db.session import get_db
+from app.users import refresh_sessions
 from app.users.dependencies import get_current_user
 from app.users.models import User
 from app.users.profile_services import PerfilPublicoService
@@ -18,6 +20,7 @@ from app.users.schemas import (
     UsuarioLeitura,
 )
 from app.users.services import AuthService
+from app.users.tokens import criar_token_acesso
 
 auth_router = APIRouter(prefix="/auth", tags=["autenticação"])
 
@@ -52,11 +55,53 @@ async def cadastrar(
 @auth_router.post("/login", response_model=TokenAcesso)
 async def login(
     dados: CredenciaisLogin,
+    request: Request,
+    response: Response,
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> TokenAcesso:
-    """Inicia uma sessão local e devolve um token Bearer JWT."""
+    """Emite o JWT e cria a sessão renovável para o navegador."""
 
-    return await AuthService(session).autenticar(dados)
+    acesso = await AuthService(session).autenticar(dados)
+    if request.headers.get("X-CineData-Session") == "1":
+        token = await refresh_sessions.start(
+            session, acesso.usuario.id, request.cookies.get(refresh_sessions.COOKIE)
+        )
+        refresh_sessions.set_refresh_cookie(request, response, token)
+    return acesso
+
+
+def require_session_header(request: Request) -> None:
+    if request.headers.get("X-CineData-Session") != "1":
+        raise HTTPException(status_code=403)
+
+
+@auth_router.post(
+    "/renovar", response_model=TokenAcesso, dependencies=[Depends(require_session_header)]
+)
+async def renovar(
+    request: Request, response: Response, session: Annotated[AsyncSession, Depends(get_db)]
+) -> TokenAcesso:
+    previous = request.cookies.get(refresh_sessions.COOKIE)
+    rotated = await refresh_sessions.rotate(session, previous) if previous else None
+    if not rotated:
+        raise TokenInvalidoError
+    user_id, token = rotated
+    usuario = await session.get(User, user_id)
+    if usuario is None:
+        raise TokenInvalidoError
+    acesso = criar_token_acesso(usuario)
+    await session.commit()
+    refresh_sessions.set_refresh_cookie(request, response, token)
+    return acesso
+
+
+@auth_router.post("/sair", status_code=204, dependencies=[Depends(require_session_header)])
+async def sair(
+    request: Request, response: Response, session: Annotated[AsyncSession, Depends(get_db)]
+) -> None:
+    await refresh_sessions.revoke(session, request.cookies.get(refresh_sessions.COOKIE))
+    await session.commit()
+    refresh_sessions.set_refresh_cookie(request, response, None)
 
 
 @auth_router.patch("/perfil", response_model=UsuarioLeitura)

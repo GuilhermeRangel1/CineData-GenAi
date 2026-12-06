@@ -1,3 +1,5 @@
+import { MobileRequestState } from './MobileRequestState'
+import { useCatalogMobile } from '../hooks/useCatalogMobile'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   ErroDaApi,
@@ -49,6 +51,14 @@ export function GenAiAnalyticsDashboard({
   onSessionExpired?: () => void
   demo?: boolean
 }) {
+  const [compact, setCompact] = useState(() => window.matchMedia?.('(max-width: 359px)').matches ?? false)
+  useEffect(() => {
+    const viewport = window.matchMedia?.('(max-width: 359px)')
+    if (!viewport) return
+    const update = () => setCompact(viewport.matches)
+    viewport.addEventListener?.('change', update)
+    return () => viewport.removeEventListener?.('change', update)
+  }, [])
   const [summaryState, setSummaryState] = useState<AsyncValue<ResumoAnalyticsGenAi>>({ key: null, data: null, error: '' })
   const [historyState, setHistoryState] = useState<AsyncValue<PaginaPerguntasAnalyticsGenAi> & { filterKey: string | null }>({ key: null, filterKey: null, data: null, error: '' })
   const [page, setPage] = useState(1)
@@ -155,15 +165,28 @@ export function GenAiAnalyticsDashboard({
     document.getElementById('genai-history-title')?.focus()
   }
 
+  const mobile = useCatalogMobile()
+  const [mobileLookupOpen, setMobileLookupOpen] = useState(false)
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+
   return (
     <div className="genai-analytics" aria-label="Painel de uso do Chatbot">
       <section className="genai-metrics" aria-label="Resumo do Chatbot">
-        {summaryLoading ? <MetricSkeletons /> : summaryError ? (
+        <h2 className="analytics-mobile-label">Resumo do Chatbot</h2>
+        {summaryLoading ? <MetricSkeletons /> : mobile && summaryError ? (
+          <MobileRequestState title="Telemetria indisponível" text="Não foi possível consultar os indicadores agora." onRetry={retryAll} />
+        ) : summaryError ? (
           <div className="genai-state genai-state--error" role="alert">
             <h2>Não foi possível carregar o resumo.</h2><p>{summaryError}</p>
             <button type="button" className="button button-outline" onClick={retryAll}>Tentar novamente</button>
           </div>
-        ) : summary ? <SummaryMetrics summary={summary} /> : null}
+        ) : summary ? compact ? (
+          <div className="genai-summary-compact">
+            <strong>{FORMAT_NUMBER.format(summary.metricas.perguntas)} {summary.metricas.perguntas === 1 ? 'pergunta' : 'perguntas'}</strong>
+            <p>{FORMAT_NUMBER.format(summary.metricas.cache.acertos)} {summary.metricas.cache.acertos === 1 ? 'atendida pelo cache' : 'atendidas pelo cache'}</p>
+            <p>{FORMAT_NUMBER.format(summary.metricas.chamadas_modelo)} {summary.metricas.chamadas_modelo === 1 ? 'chamada ao modelo' : 'chamadas ao modelo'}</p>
+          </div>
+        ) : <SummaryMetrics summary={summary} /> : null}
       </section>
 
       {summary && !summaryLoading && <DiagnosticSummary summary={summary} onFilterStatus={filterByStatus} />}
@@ -185,6 +208,11 @@ export function GenAiAnalyticsDashboard({
           chartMetric === 'desfechos' ? <OutcomeDailyChart summary={summary} /> : <DailyChart key={chartMetric} summary={summary} metric={chartMetric} />
         ) : <p className="genai-empty">Não há perguntas neste período.</p>}
       </section>
+
+      {compact && summary && <details className="genai-more-metrics">
+        <summary>Ver todos os indicadores</summary>
+        <SummaryMetrics summary={summary} />
+      </details>}
 
       <section className="analytics-panel genai-models-panel" aria-labelledby="genai-models-title">
         <div className="analytics-section-heading genai-panel-heading">
@@ -220,13 +248,21 @@ export function GenAiAnalyticsDashboard({
           <div><p className="eyebrow">RASTREAMENTO</p><h2 id="genai-history-title" tabIndex={-1}>Histórico de perguntas</h2></div>
           <div className="genai-history-actions"><span>{FORMAT_NUMBER.format(total)} {total === 1 ? 'registro' : 'registros'}{history.length > 0 && history.length < total ? ` · ${FORMAT_NUMBER.format(history.length)} exibidos` : ' · mais recentes primeiro'}</span>{(hasFilters(filters) || requestIdLookup) && <button type="button" className="button button-outline" onClick={clearHistoryFilters}>Limpar filtros</button>}</div>
         </div>
-        <form className="genai-request-search" onSubmit={searchRequestId}>
+        {mobile && <button type="button" className="button analytics-history-disclosure"
+          aria-controls="genai-request-search" aria-expanded={mobileLookupOpen}
+          onClick={() => setMobileLookupOpen((open) => !open)}>Buscar pelo ID da resposta</button>}
+        <form id="genai-request-search" className="genai-request-search"
+          hidden={mobile && !mobileLookupOpen} onSubmit={searchRequestId}>
           <label htmlFor="genai-request-id-search">Buscar pelo ID da resposta</label>
           <div><input id="genai-request-id-search" value={requestIdInput} onChange={(event) => setRequestIdInput(event.target.value)} placeholder="Cole o ID UUID" /><button className="button button-outline" type="submit" disabled={!requestIdInput.trim()}>Buscar</button></div>
           <small>Busca exata em todo o período, sem aplicar os filtros abaixo.</small>
         </form>
         {requestIdLookup && <div className="genai-lookup-banner" role="status"><span>Busca exata por ID · período e filtros abaixo estão ignorados.</span><button type="button" className="button button-outline" onClick={clearRequestIdLookup}>Limpar busca</button></div>}
-        <fieldset className="genai-filter-fieldset" disabled={Boolean(requestIdLookup)}>
+        {mobile && <button type="button" className="button analytics-history-disclosure"
+          aria-controls="genai-history-filters" aria-expanded={mobileFiltersOpen}
+          onClick={() => setMobileFiltersOpen((open) => !open)}>Filtros do histórico</button>}
+        <fieldset id="genai-history-filters" className="genai-filter-fieldset"
+          hidden={mobile && !mobileFiltersOpen} disabled={Boolean(requestIdLookup)}>
         <legend className="sr-only">Filtros do histórico</legend>
         <div className="genai-filters" aria-label="Filtros do histórico">
           <label>Modelo<select disabled={filters.cache === 'sim'} value={filters.modelo} onChange={(event) => updateFilter('modelo', event.target.value)}><option value="">Todos</option>{modelOptions.map((model) => <option key={model} value={model}>{model}</option>)}</select></label>
@@ -343,6 +379,7 @@ function DiagnosticSummary({ summary, onFilterStatus }: { summary: ResumoAnalyti
         const bucket = outcomes[key]
         return <button key={key} type="button" className={`genai-outcome-card genai-outcome-card--${key}`} onClick={() => onFilterStatus(OUTCOME_STATUS[key])}>
           <span>{OUTCOME_LABEL[key]}</span><strong>{FORMAT_NUMBER.format(bucket.quantidade)}</strong>
+          <span className="genai-mobile-outcome">{OUTCOME_LABEL[key]} · {FORMAT_NUMBER.format(bucket.quantidade)}</span>
           <small>{formatRate(bucket.taxa)} · {FORMAT_NUMBER.format(bucket.quantidade)} de {FORMAT_NUMBER.format(bucket.base)} perguntas</small>
           <span className="genai-outcome-action">Ver no histórico →</span>
 
@@ -425,7 +462,7 @@ function Metric({ label, value, detail, tone = '', help }: { label: string; valu
   return <article className={`genai-metric genai-metric--with-help ${tone ? `genai-metric--${tone}` : ''}`}>
     <span>{label}</span><strong>{value}</strong><small>{detail}</small>
     <details className="genai-metric-help">
-      <summary aria-label={`Entender a métrica ${label}`}>?</summary>
+      <summary aria-label={`Entender a métrica ${label}`}><span className="analytics-desktop-label">?</span><span className="analytics-mobile-label">Sobre {label.toLocaleLowerCase('pt-BR')}</span></summary>
       <div>{help}</div>
     </details>
   </article>
@@ -583,19 +620,13 @@ function HistoryTableRow({ item, onOpen }: { item: PerguntaAnalyticsGenAi; onOpe
 }
 
 function HistoryCard({ item, onOpen }: { item: PerguntaAnalyticsGenAi; onOpen: () => void }) {
+  const model = item.cache_hit ? 'Cache' : item.modelos?.join(', ') || 'Sem chamada'
   return <article className="genai-history-card">
-    <div className="genai-history-card-top"><span className="genai-request-id">{item.request_id}</span><StatusBadge status={item.status} failures={item.falhas_modelo} pendingDelayed={item.pendente_atrasada} /></div>
-    <p className="genai-history-route">Resultado: <ResultLabel result={item.resultado} /></p>
-    {(item.causa || item.etapa_falha || item.provedor_falho) && <p className="genai-history-diagnosis">{causeLabel(item.causa)}{item.etapa_falha ? ` · ${stageLabel(item.etapa_falha)}` : ''}{item.provedor_falho ? ` · ${item.provedor_falho}` : ''}</p>}
-    <p className="genai-history-route">Atendida pelo cache: {item.cache_hit ? 'Sim' : 'Não'}</p>
-    <p className="genai-history-route">Modelo: {item.modelos?.join(', ') || 'Sem chamada'}</p>
-    <div className="genai-history-route">Status das chamadas <CallStatuses item={item} /></div>
-    <div className="genai-history-card-meta"><span>{FORMAT_DATE_TIME.format(new Date(item.iniciada_em))}</span><span>{formatDuration(item.duracao_ms)}</span></div>
-    <div className="genai-history-card-meta">
-      <span>Entrada: <TokenUsage value={item.tokens_entrada} known={item.tentativas_com_tokens_entrada} total={item.chamadas_modelo} /></span>
-      <span>Saída: <TokenUsage value={item.tokens_saida} known={item.tentativas_com_tokens_saida} total={item.chamadas_modelo} /></span>
+    <div className="genai-history-card-top">
+      <StatusBadge status={item.status} failures={item.falhas_modelo} pendingDelayed={item.pendente_atrasada} />
     </div>
-    <div className="genai-history-card-meta"><span>Estimativa no plano pago</span><span><PaidEstimate value={item.referencia_paga} known={item.chamadas_com_referencia} total={item.chamadas_modelo} /></span></div>
+    <p className="genai-request-id">{item.request_id}</p>
+    <p className="genai-history-card-meta">{model} · {formatDuration(item.duracao_ms)}</p>
     <button type="button" className="genai-detail-button" onClick={onOpen}>Ver detalhes</button>
   </article>
 }
