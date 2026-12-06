@@ -2229,7 +2229,7 @@ fieldset:disabled {
 .chat-empty > span { font: 400 38px 'Barlow Condensed', sans-serif; color: #c95161; }
 .chat-empty h3 { margin: 14px 0 6px; color: #e1dce3; font-size: 19px; }
 .chat-empty p { margin: 0; }
-.chat-message { width: min(620px, 94%); margin-bottom: 25px; }
+.chat-message { width: fit-content; max-width: min(620px, 94%); margin-bottom: 25px; }
 .chat-message-own { margin-left: auto; }
 .chat-message > header { display: flex; align-items: center; gap: 12px; margin-bottom: 9px; flex-wrap: wrap; }
 .chat-message > header .community-moderate { margin-left: auto; font-size: 10px; }
@@ -2239,8 +2239,8 @@ fieldset:disabled {
 .chat-author .community-avatar { width: 28px; height: 28px; flex-basis: 28px; font-size: 11px; }
 .chat-author .community-avatar-fallback { background: #6a303e; color: #ffd3db; }
 .chat-message time { font-size: 9px; color: #8a818f; }
-.chat-bubble { border-radius: 0 12px 12px 12px; padding: 15px 18px; background: #222127; border: 1px solid #ffffff08; }
-.chat-message-own .chat-bubble { background: #381e28; border-color: #af485d36; border-radius: 12px 0 12px 12px; }
+.chat-bubble { box-sizing: border-box; width: fit-content; min-width: 260px; max-width: 100%; border-radius: 0 12px 12px 12px; padding: 15px 18px; background: #222127; border: 1px solid #ffffff08; }
+.chat-message-own .chat-bubble { margin-inline-start: auto; background: #381e28; border-color: #af485d36; border-radius: 12px 0 12px 12px; }
 .chat-bubble > p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.7; color: #e4dfe6; }
 .chat-bubble .community-movie-mention { margin-top: 16px; padding: 16px 0 2px; gap: 16px; border: 0; border-top: 1px solid #ffffff18; border-radius: 0; background: transparent; }
 .chat-bubble .community-movie-mention img { width: 54px; height: 76px; }
@@ -2438,7 +2438,7 @@ fieldset:disabled {
   .chat-heading h2 { font-size: 27px; }
   .chat-subheading { padding: 10px 18px; }
   .chat-timeline { padding: 20px 16px; }
-  .chat-message { width: 96%; }
+  .chat-message { max-width: 96%; }
   .chat-composer { padding: 12px 16px 16px; }
   .chat-film-search { left: 16px; right: 16px; }
   .chat-film-search ul { grid-template-columns: 1fr; }

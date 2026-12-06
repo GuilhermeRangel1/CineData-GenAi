@@ -502,6 +502,7 @@
 
   .community-chat-dialog .chat-message {
     width: 100%;
+    max-width: none;
     padding: 16px;
     margin: 0 0 15px;
     border-radius: 16px;
@@ -514,6 +515,8 @@
   }
 
   .community-chat-dialog .chat-bubble {
+    width: 100%;
+    min-width: 0;
     padding: 0;
     border: 0;
     border-radius: 0;
