@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { MobileRequestState } from './MobileRequestState'
+import { useCatalogMobile } from '../hooks/useCatalogMobile'
 import {
   anexarMensagensConversa,
   criarConversa,
@@ -18,6 +20,7 @@ import { ChatbotClassicCompanion, ChatbotClassicHeader } from './ChatbotClassic'
 import { textoParaExibicao } from './chatbotPresentation'
 import './ChatbotHub.css'
 import './ChatbotControls.css'
+import mobileSparkles from './mobile-chat-sparkles.svg'
 
 const SUGESTOES = [
   'Quais são os 10 filmes com maior receita em BRL?',
@@ -195,11 +198,12 @@ function SendIcon() {
   )
 }
 
-export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible = true, onSessionExpired }: {
+export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible = true, onSessionExpired, onOpenAnalytics }: {
   isAdmin?: boolean
   isAuthenticated?: boolean
   visible?: boolean
   onSessionExpired?: () => void
+  onOpenAnalytics?: () => void
 }) {
   const [aparencia, setAparencia] = useState<AparenciaChatbot>(() => {
     try {
@@ -208,7 +212,8 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible =
       return 'moderna'
     }
   })
-  const classica = aparencia === 'classica'
+  const mobile = useCatalogMobile()
+  const classica = !mobile && aparencia === 'classica'
   const [mensagens, setMensagens] = useState<MensagemAssistente[]>([])
   const ultimaPerguntaRespondida = contextoDaConversa(mensagens).at(-1)?.question
   const [texto, setTexto] = useState('')
@@ -619,6 +624,7 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible =
     iniciarNovaDaLateral()
   }
 
+  const mobileResponseFailed = Boolean(mobile && erro && perguntaFalhou && !texto.trim())
   const tituloDialogo = dialogo?.tipo === 'excluir' ? 'Excluir conversa'
     : dialogo?.tipo === 'renomear' ? 'Renomear conversa'
     : dialogo?.acao === 'salvamento' ? 'Descartar salvamento pendente'
@@ -703,12 +709,16 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible =
             </section>
           </ChatbotClassicCompanion>}
           <div className="chatbot-chat-column" inert={!classica && historicoSobreposto && historicoAberto}>
+            {mobile && <div className="chatbot-mobile-intro">
+              <h1>Chatbot</h1>
+              <p>{!isAuthenticated ? 'Chat temporário · Entre para salvar conversas.' : modoTemporario ? 'Chat temporário' : tituloConversaAtiva || 'Suas conversas'}</p>
+            </div>}
             <div className="chatbot-conversation-heading">
             <div className="chatbot-conversation-title">
               {!classica && historicoSobreposto && (
                 <button ref={botaoHistorico} className="chatbot-history-toggle" type="button" aria-expanded={historicoAberto}
-                  aria-controls="chatbot-history" aria-label="Mostrar conversas" title="Mostrar conversas"
-                  onClick={() => setHistoricoAberto(true)}><PanelIcon /></button>
+                  aria-controls="chatbot-history" aria-label={mobile ? 'Histórico' : 'Mostrar conversas'} title={mobile ? 'Histórico' : 'Mostrar conversas'}
+                  onClick={() => setHistoricoAberto(true)}>{mobile ? 'Histórico' : <PanelIcon />}</button>
               )}
               <h1>{abrindoConversa ? 'Abrindo conversa…' : modoTemporario ? 'Chat temporário' : tituloConversaAtiva || 'Conversas'}</h1>
             </div>
@@ -770,6 +780,10 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible =
                 }
               }}
             >
+              {mobile && <div className="chatbot-mobile-help-heading">
+                <h2>Ajuda</h2>
+                <button type="button" onClick={() => { setAjudaAberta(false); botaoAjuda.current?.focus() }}>Fechar</button>
+              </div>}
               {AJUDA_SUGESTOES.filter((grupo) => !grupo.exigeAdmin || isAdmin).map((grupo) => (
                 <div className={`chatbot-help-group chatbot-help-group--${grupo.tema}`} key={grupo.titulo}>
                   <h3>{grupo.titulo}</h3>
@@ -809,7 +823,9 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible =
             </div>
           ) : mensagens.length === 0 ? (
             <div className="chatbot-welcome">
-              <h2>O que você quer descobrir sobre filmes?</h2>
+              {mobile && <span className="chatbot-mobile-welcome-icon" aria-hidden="true"><img src={mobileSparkles} alt="" /></span>}
+              <h2>{mobile ? 'O que você quer descobrir?' : 'O que você quer descobrir sobre filmes?'}</h2>
+              {mobile && <p>Experimente uma pergunta sobre cinema.</p>}
             </div>
           ) : (
             <div className="chatbot-messages" ref={conversa} role="log" tabIndex={0} aria-label="Histórico da conversa" aria-live="polite" aria-relevant="additions text" onScroll={(event) => {
@@ -820,6 +836,8 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible =
             }}>
               {mensagens.map((mensagem, indice) => (
                 <article key={`${indice}-${mensagem.role}`} className={`chatbot-message chatbot-message--${mensagem.role}`} data-chatbot-result={mensagem.resposta ? '' : undefined}>
+                  {mobile && mensagem.role === 'user' && <span className="chatbot-mobile-author">Você</span>}
+                  {mobile && mensagem.resposta && mensagem.resposta.metadata.source !== 'platform' && <span className="chatbot-mobile-author">CineData</span>}
                   {mensagem.resposta ? <ChatbotAnswer resposta={mensagem.resposta} isAdmin={isAdmin} isAuthenticated={isAuthenticated} onSessionExpired={onSessionExpired} /> : <p>{mensagem.role === 'assistant' ? textoParaExibicao(mensagem.conteudo) : mensagem.conteudo}</p>}
                 </article>
               ))}
@@ -828,12 +846,14 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible =
                   <div className="chatbot-loading-bubble"><span className="chatbot-loading-dots" aria-hidden="true"><i /><i /><i /></span><span key={progresso} className="chatbot-loading-status">{progresso ? textoParaExibicao(progresso) : 'Entendendo sua pergunta…'}</span></div>
                 </article>
               )}
-              {erro && <div className="chatbot-error-wrap">
+              {erro && (mobile && perguntaFalhou ? <MobileRequestState
+                title="Não consegui concluir a resposta" text="Sua pergunta foi preservada."
+                onRetry={() => void enviar(perguntaFalhou, false)} /> : <div className="chatbot-error-wrap">
                 <p className="chatbot-error" role="alert">{textoParaExibicao(erro)}</p>
                 {perguntaFalhou && <button className="chatbot-retry" type="button" onClick={() => void enviar(perguntaFalhou, false)}>
                   Tentar novamente
                 </button>}
-              </div>}
+              </div>)}
             </div>
           )}
 
@@ -859,11 +879,15 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible =
                 onClick={() => abrirDialogo({ tipo: 'descartar', acao: 'salvamento' })}>Descartar pendência</button>
             </div>
           )}
-          <form className="chatbot-composer" onSubmit={enviarFormulario}>
+          {mobile && mensagens.at(-1)?.resposta?.metadata.source === 'platform' &&
+            <button type="button" className="chatbot-mobile-help-entry" onClick={() => setAjudaAberta(true)}>Ver perguntas sugeridas</button>}
+          {mobileResponseFailed && <button className="button chatbot-mobile-new-question" type="button"
+            onClick={novaConversaDaLateral}>Nova pergunta</button>}
+          <form className="chatbot-composer" hidden={mobileResponseFailed} onSubmit={enviarFormulario}>
             <textarea
               ref={entrada}
               aria-label="Escreva sua mensagem"
-              placeholder={modoTemporario ? 'Chat temporário' : 'Pergunte sobre cinema…'}
+              placeholder={!mobile && modoTemporario ? 'Chat temporário' : 'Pergunte sobre cinema…'}
               value={texto}
               onChange={(event) => setTexto(event.currentTarget.value)}
               onKeyDown={(event) => {
@@ -891,6 +915,7 @@ export function ChatbotHub({ isAdmin = false, isAuthenticated = false, visible =
             </div>
           )}
 
+          {mobile && onOpenAnalytics && <button type="button" className="chatbot-mobile-analytics" onClick={onOpenAnalytics}>Analytics</button>}
           </div>
         </section>
       </div>

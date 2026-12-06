@@ -227,6 +227,7 @@ export interface ConsultaCatalogo {
 export interface TmdbResultado {
   id: number
   titulo: string
+  titulo_original?: string | null
   ano_lancamento: number | null
   url_poster: string | null
 }

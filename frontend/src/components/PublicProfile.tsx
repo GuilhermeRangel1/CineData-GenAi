@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { enviarSolicitacaoAmizade, obterPerfilPublico } from '../api/client'
-import type { PerfilPublico, PessoaComunidade, UsuarioLeitura } from '../types/api'
+import type { PerfilPublico, PessoaComunidade, SolicitacaoAmizade, UsuarioLeitura } from '../types/api'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 import type { FilmeResumo } from '../types/api'
@@ -11,11 +11,14 @@ export function PersonAvatar({ person }: { person: PessoaComAvatar }) {
   return person.avatar_url ? <img className="community-avatar" src={person.avatar_url} alt="" /> : <span className="community-avatar community-avatar-fallback" aria-hidden="true">{person.nome.slice(0, 1).toUpperCase()}</span>
 }
 
-export function PublicProfile({ person, onClose, onOpenMovie, viewer }: {
+export function PublicProfile({ person, onClose, onOpenMovie, viewer, onFriendRequest, pendingRequest = false, mobileFriendAction = false }: {
   person: PessoaComunidade
   onClose: () => void
   onOpenMovie: (id: string) => void
   viewer?: UsuarioLeitura | null
+  onFriendRequest?: (request: SolicitacaoAmizade) => void
+  pendingRequest?: boolean
+  mobileFriendAction?: boolean
 }) {
   const [profile, setProfile] = useState<PerfilPublico | null>(null)
   const [error, setError] = useState('')
@@ -36,7 +39,8 @@ export function PublicProfile({ person, onClose, onOpenMovie, viewer }: {
     setRequestBusy(true)
     setRequestError('')
     try {
-      await enviarSolicitacaoAmizade(person.id)
+      const request = await enviarSolicitacaoAmizade(person.id)
+      onFriendRequest?.(request)
       setRequestSent(true)
     } catch (failure) {
       setRequestError(failure instanceof Error ? failure.message : 'Não foi possível enviar o pedido.')
@@ -47,7 +51,10 @@ export function PublicProfile({ person, onClose, onOpenMovie, viewer }: {
   return (
     <Dialog title={`Perfil de ${person.nome}`} className="public-profile-dialog" onClose={onClose}>
       <div className="public-profile">
-        <header className="public-profile-hero"><PersonAvatar person={profile ?? person} /><div className="public-profile-identity"><p className="eyebrow">PERFIL CINEDATA</p><h2>{profile?.nome ?? person.nome}</h2><span>Filmes, listas e espaços que fazem parte deste perfil.</span></div>{viewer && viewer.id !== person.id && (requestSent ? <span className="public-profile-friend-sent" role="status">Pedido enviado</span> : <button className="public-profile-friend-add" onClick={() => void sendFriendRequest()} disabled={requestBusy} aria-label={`Enviar pedido de amizade para ${person.nome}`} title="Adicionar amigo"><Icon name="userPlus" /></button>)}</header>
+        <span className="social-mobile-only social-dialog-heading">Perfil público</span>
+        <header className="public-profile-hero"><PersonAvatar person={profile ?? person} /><div className="public-profile-identity"><p className="eyebrow">PERFIL CINEDATA</p><h2>{profile?.nome ?? person.nome}</h2><span>Filmes, listas e espaços que fazem parte deste perfil.</span></div>{viewer && viewer.id !== person.id && <div className={mobileFriendAction ? 'social-mobile-only' : undefined}>
+          {requestSent || pendingRequest ? <span className="public-profile-friend-sent" role="status">Pedido enviado</span> : <button className="public-profile-friend-add" onClick={() => void sendFriendRequest()} disabled={requestBusy} aria-label={`Enviar pedido de amizade para ${person.nome}`} title="Adicionar amigo"><Icon name="userPlus" /></button>}
+        </div>}</header>
         {requestError && <p className="form-error" role="alert">{requestError}</p>}
         {error ? <p className="form-error" role="alert">{error}</p> : !profile ? <p role="status">Carregando perfil…</p> : <>
           <div className="public-profile-stats"><span><strong>{profile.quantidade_amigos}</strong><small>{profile.quantidade_amigos === 1 ? 'amigo' : 'amigos'}</small></span><span><strong>{profile.listas_publicas.length}</strong><small>{profile.listas_publicas.length === 1 ? 'lista pública' : 'listas públicas'}</small></span><span><strong>{communities.length}</strong><small>{communities.length === 1 ? 'comunidade' : 'comunidades'}</small></span></div>

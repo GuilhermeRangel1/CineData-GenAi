@@ -95,11 +95,12 @@ export function validateMovie(fields: MovieFields, original?: FilmeDetalhe) {
 }
 
 export function createPayload(fields: MovieFields): FilmeCriacao {
+  const releaseYear = fields.ano_lancamento || fields.data_lancamento.slice(0, 4)
   return {
     titulo: fields.titulo.trim(),
     diretor: fields.diretor.trim(),
     generos: fields.generos.split(',').map((genre) => genre.trim()),
-    ...(fields.ano_lancamento ? { ano_lancamento: Number(fields.ano_lancamento) } : {}),
+    ...(releaseYear ? { ano_lancamento: Number(releaseYear) } : {}),
     ...Object.fromEntries(
       (['sinopse', 'data_lancamento', 'url_poster', 'url_backdrop', 'url_trailer'] as const)
         .filter((key) => fields[key].trim())
