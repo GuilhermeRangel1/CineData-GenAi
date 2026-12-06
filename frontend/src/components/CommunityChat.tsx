@@ -17,13 +17,14 @@ function dateLabel(value: string) {
   return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value.endsWith('Z') || /[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`))
 }
 
-export function CommunityChat({ community, usuario, onClose, onLoginRequested, onOpenMovie, onMembershipChange }: {
+export function CommunityChat({ community, usuario, onClose, onLoginRequested, onOpenMovie, onMembershipChange, moderationReview }: {
   community: ComunidadeLeitura
   usuario: UsuarioLeitura | null
   onClose: () => void
   onLoginRequested: () => void
   onOpenMovie: (id: string) => void
   onMembershipChange: (delta: number) => void
+  moderationReview?: 'publicacao' | 'comentario' | null
 }) {
   const [members, setMembers] = useState<PessoaComunidade[]>([])
   const [posts, setPosts] = useState<PublicacaoComunidade[]>([])
@@ -33,6 +34,8 @@ export function CommunityChat({ community, usuario, onClose, onLoginRequested, o
   const [syncError, setSyncError] = useState(false)
   const [revision, setRevision] = useState(0)
   const [content, setContent] = useState('')
+  const [composing, setComposing] = useState(false)
+  const composerTitle = useRef<HTMLHeadingElement>(null)
   const [mentionOpen, setMentionOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<FilmeResumo[]>([])
@@ -89,6 +92,10 @@ export function CommunityChat({ community, usuario, onClose, onLoginRequested, o
     return () => { window.clearTimeout(timer); controller.abort() }
   }, [query, mentionOpen, movie])
 
+  useEffect(() => {
+    if (composing) composerTitle.current?.focus()
+  }, [composing])
+
   async function perform(task: () => Promise<void>) {
     setBusy(true)
     setError('')
@@ -104,7 +111,8 @@ export function CommunityChat({ community, usuario, onClose, onLoginRequested, o
       const created = await criarPublicacaoComunidade(community.id, { conteudo: content.trim(), ...(movie ? { movie_id: movie.id } : {}) })
       nearBottom.current = true
       setPosts((items) => [created, ...items.filter((item) => item.id !== created.id)])
-      setContent(''); setMovie(null); setQuery(''); setResults([]); setMentionOpen(false)
+      setContent('')
+      setComposing(false); setMovie(null); setQuery(''); setResults([]); setMentionOpen(false)
       input.current?.focus()
     })
   }
@@ -185,8 +193,10 @@ export function CommunityChat({ community, usuario, onClose, onLoginRequested, o
 
   return (
     <Dialog title={`Conversa · ${community.nome}`} className="community-chat-dialog" busy={busy} onClose={onClose}>
-      <div className="community-chat">
+      <div className="community-chat" data-composing={composing || undefined}>
+        <span className="social-mobile-only social-dialog-heading">Comunidade</span>
         <header className="chat-heading"><div className={`chat-community-icon ${community.imagem_url ? 'has-image' : ''}`} aria-hidden="true">{community.imagem_url ? <img src={community.imagem_url} alt="" /> : <Icon name="film" />}</div><div><p>COMUNIDADE</p><h2>{community.nome}</h2><span>{members.length} {members.length === 1 ? 'membro' : 'membros'}</span></div></header>
+        {participating && <p className="social-mobile-only mobile-community-member">Você participa</p>}
         <div className="chat-subheading"><p>{community.descricao}</p>{participating && <button className="text-button" disabled={busy} onClick={() => void perform(async () => { await sairDaComunidade(community.id); onMembershipChange(-1); onClose() })}>Sair da comunidade</button>}</div>
         {error && <p className="form-error chat-alert" role="alert">{error}</p>}
         {syncError && <p className="chat-alert" role="status">Não foi possível atualizar a conversa. <button className="text-button" onClick={() => setRevision((value) => value + 1)}>Tentar novamente</button></p>}
@@ -203,26 +213,32 @@ export function CommunityChat({ community, usuario, onClose, onLoginRequested, o
                 {(Object.keys(REACTIONS) as TipoReacao[]).map((type) => { const count = post.reacoes.find((reaction) => reaction.tipo === type)?.quantidade ?? 0; const pendingKey = `${post.id}:${type}`; return <button key={type} title={REACTIONS[type]} aria-label={`${REACTIONS[type]}${count ? ` · ${count}` : ''}`} aria-busy={reactionPending === pendingKey} disabled={!participating || reactionPending !== null} onClick={() => void react(post.id, type)}><span aria-hidden="true">{SYMBOLS[type]}</span>{count > 0 && <span className="reaction-count">{count}</span>}</button> })}
                 {participating && <button className="reaction-remove" disabled={reactionPending !== null} onClick={() => void removeReaction(post.id)}>Remover reação</button>}
               </div>}
-              <details className="chat-replies"><summary>{post.comentarios.length ? `${post.comentarios.length} respostas` : 'Responder'}</summary>
+              <details className="chat-replies" open={moderationReview === 'comentario' && post.comentarios.length > 0 || undefined}><summary>{post.comentarios.length ? `${post.comentarios.length} respostas` : 'Responder'}</summary>
                 {post.comentarios.map((comment) => <div className="chat-reply" key={comment.id}><div className="chat-reply-heading">{author(comment.autor)}{usuario?.role === 'admin' && !comment.removida_por_moderacao && <button className="text-button danger-text community-moderate" aria-label={`Remover comentário de ${comment.autor.nome}`} onClick={() => setModerationTarget({ tipo: 'comentario', id: comment.id, autor: comment.autor.nome })}>Remover</button>}</div>{comment.removida_por_moderacao ? <p className="chat-moderation-notice" role="status">Comentário removido pela moderação.</p> : <p>{comment.conteudo}</p>}<time dateTime={comment.criado_em}>{dateLabel(comment.criado_em)}</time></div>)}
                 {participating && !post.removida_por_moderacao && <form className="community-comment-form" onSubmit={(event) => void reply(event, post.id)}><label className="sr-only" htmlFor={`reply-${post.id}`}>Responder à mensagem de {post.autor.nome}</label><input id={`reply-${post.id}`} value={comments[post.id] ?? ''} onChange={(event) => setComments((current) => ({ ...current, [post.id]: event.target.value }))} placeholder="Escreva uma resposta" maxLength={2000} /><button className="button button-outline" disabled={busy || !comments[post.id]?.trim()}>Responder</button></form>}
               </details>
             </article>
           ))}
         </div>
-        {participating ? <form className="chat-composer" onSubmit={send}>
-          {mentionOpen && !movie && <div className="chat-film-search"><label htmlFor="chat-film">Buscar filme do catálogo</label><input id="chat-film" type="search" autoComplete="off" value={query} onChange={(event) => { setQuery(event.target.value); setResults([]); setSearchError(''); setSearching(event.target.value.trim().length >= 2) }} placeholder="Digite ao menos 2 letras" />
+        {participating && !composing && <button type="button" className="button community-enter social-mobile-only mobile-community-compose-trigger" onClick={() => { setComposing(true); if (!movie) setMentionOpen(true) }}>Nova mensagem</button>}
+        {participating ? <form className={composing ? 'chat-composer is-composing' : 'chat-composer'} onSubmit={send}>
+          <button type="button" className="button button-outline social-mobile-only mobile-compose-back" onClick={() => { setComposing(false); setMentionOpen(false) }}>Voltar</button>
+          <h2 className="social-mobile-only mobile-compose-title" ref={composerTitle} tabIndex={-1}>Nova publicação</h2>
+          {mentionOpen && !movie && <div className="chat-film-search"><label htmlFor="chat-film"><span className="social-desktop-only">Buscar filme do catálogo</span><span className="social-mobile-only">Mencionar filme</span></label><input id="chat-film" aria-label={composing ? 'Mencionar filme' : 'Buscar filme do catálogo'} type="search" autoComplete="off" value={query} onChange={(event) => { setQuery(event.target.value); setResults([]); setSearchError(''); setSearching(event.target.value.trim().length >= 2) }} placeholder="Digite ao menos 2 letras" />
             {searching && <p role="status">Buscando…</p>}{searchError && <p className="form-error" role="alert">{searchError}</p>}
             {!searching && !searchError && query.trim().length >= 2 && !results.length && <p>Nenhum filme encontrado.</p>}
-            {results.length > 0 && <ul>{results.map((item) => <li key={item.id}><button type="button" onClick={() => { setMovie(item); setMentionOpen(false); input.current?.focus() }}>{item.url_poster && <img src={item.url_poster} alt="" />}<span>{item.titulo}<small>{item.ano_lancamento}</small></span><b>+</b></button></li>)}</ul>}
+            {results.length > 0 && <ul>{results.map((item) => <li key={item.id}><button type="button" onClick={() => { setMovie(item); setMentionOpen(false); if (!composing) input.current?.focus() }}>{item.url_poster && <img src={item.url_poster} alt="" />}<span>{item.titulo}<small>{item.ano_lancamento}</small></span><b>+</b></button></li>)}</ul>}
           </div>}
-          {movie && <div className="chat-selected-film">
+          {movie && <>
+            <span className="social-mobile-only mobile-compose-selected-label">Mencionar filme</span>
+            <div className="chat-selected-film">
             {movie.url_poster ? <img src={movie.url_poster} alt="" /> : <span className="chat-selected-film-poster" aria-hidden="true">C</span>}
             <span><small>FILME SELECIONADO</small><strong>{movie.titulo}</strong><em>{movie.ano_lancamento ?? 'Ano não informado'}</em></span>
-            <button type="button" className="text-button" onClick={() => setMovie(null)}>Remover filme</button>
-          </div>}
-          <label className="sr-only" htmlFor="chat-message">Mensagem</label><textarea id="chat-message" ref={input} readOnly={busy} rows={2} maxLength={4000} value={content} onChange={(event) => setContent(event.target.value)} placeholder={`Converse em ${community.nome}…`} required />
-          <div className="chat-composer-actions"><button type="button" className="text-button" aria-expanded={mentionOpen} onClick={() => setMentionOpen((open) => !open)} disabled={Boolean(movie)}>{mentionOpen ? 'Fechar busca' : '+ Mencionar filme'}</button><button className="button community-enter" disabled={busy || !content.trim()}>{busy ? 'Enviando…' : 'Enviar mensagem'} <span aria-hidden="true">↗</span></button></div>
+            <button type="button" className="text-button" onClick={() => { setMovie(null); if (composing) setMentionOpen(true) }}>Remover filme</button>
+            </div>
+          </>}
+          <label className="chat-message-label" htmlFor="chat-message">Mensagem</label><textarea id="chat-message" ref={input} readOnly={busy} rows={2} maxLength={4000} value={content} onChange={(event) => setContent(event.target.value)} placeholder={`Converse em ${community.nome}…`} required />
+          <div className="chat-composer-actions"><button type="button" className="text-button" aria-expanded={mentionOpen} onClick={() => setMentionOpen((open) => !open)} disabled={Boolean(movie)}>{mentionOpen ? 'Fechar busca' : '+ Mencionar filme'}</button><button className="button community-enter" aria-label={busy ? 'Enviando…' : composing ? 'Publicar' : 'Enviar mensagem'} disabled={busy || !content.trim()}>{busy ? 'Enviando…' : <><span className="social-desktop-only">Enviar mensagem</span><span className="social-mobile-only">Publicar</span></>} <span className="social-desktop-only" aria-hidden="true">↗</span></button></div>
         </form> : !loading && <div className="chat-login"><p>{usuario ? 'Participe para enviar mensagens e reagir.' : 'Entre na sua conta para conversar.'}</p><button className="button community-enter" disabled={busy} onClick={() => { if (!usuario) onLoginRequested(); else void perform(async () => { await entrarNaComunidade(community.id); onMembershipChange(1); setRevision((value) => value + 1) }) }}>{usuario ? 'Participar da conversa' : 'Entrar com sua conta'}</button></div>}
       </div>
       {moderationTarget && <Dialog title="Confirmar moderação" className="editor-dialog" busy={busy} onClose={() => setModerationTarget(null)}>

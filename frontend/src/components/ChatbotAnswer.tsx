@@ -37,11 +37,13 @@ export function ChatbotAnswer({ resposta, isAdmin, isAuthenticated, onSessionExp
 
   return (
     <div className={`chatbot-result chatbot-result--conversation${isHelp ? ' chatbot-result--help' : ''}${hasNoResults ? ' chatbot-result--empty' : ''}`} aria-label={isHelp ? 'Ajuda do CineData' : hasNoResults ? 'Resposta sem resultados' : 'Resposta do chatbot'}>
-      {isHelp && <p className="chatbot-result-kind">Ajuda do CineData</p>}
+      {isHelp && <p className="chatbot-result-kind"><span className="chatbot-desktop-label">Ajuda do CineData</span><span className="chatbot-mobile-label">Resposta de ajuda</span></p>}
       {hasNoResults && <p className="chatbot-result-kind">Nenhum resultado</p>}
       {answerText.trim() && (
         <div className="chatbot-result-answer-wrap">
           <p className="chatbot-result-answer">{answerText}</p>
+          {isHelp && <p className="chatbot-mobile-label chatbot-mobile-source">Recursos do CineData</p>}
+          {!isHelp && rows.length > 0 && <p className="chatbot-mobile-label chatbot-mobile-source">{rows.length} {rows.length === 1 ? 'registro' : 'registros'}</p>}
           <div className="chatbot-answer-actions">
             <button className="chatbot-copy-answer" type="button" onClick={() => void copyAnswer()}>
               <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">

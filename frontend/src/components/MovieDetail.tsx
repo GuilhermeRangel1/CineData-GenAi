@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { adicionarFilmeALista, listarListas, obterFilme, obterMinhaAvaliacao, obterTrailerFilme, removerFilme } from '../api/client'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { adicionarFilmeALista, ErroDaApi, listarListas, obterFilme, obterMinhaAvaliacao, obterTrailerFilme, removerFilme } from '../api/client'
+import { useCatalogMobile } from '../hooks/useCatalogMobile'
 import { useResource } from '../hooks/useResource'
 import { useMutation } from '../hooks/useMutation'
+import { MobileRequestState } from './MobileRequestState'
+import { Icon } from './Icon'
+import backArrow from '../assets/mobile/arrow-left.svg'
 import { Dialog } from './Dialog'
+import { MobileTrailer } from './MobileTrailer'
 import { MovieForm } from './MovieForm'
 import { ReviewForm } from './ReviewForm'
 import { youtubeEmbedUrl } from '../lib/youtube'
@@ -19,6 +24,8 @@ export function MovieDetail({
   usuario = null,
   onLoginRequested = () => undefined,
   onOpenLists = () => undefined,
+  mobileNavigation,
+  initialMode,
 }: {
   id: string
   onClose: () => void
@@ -27,8 +34,17 @@ export function MovieDetail({
   usuario?: UsuarioLeitura | null
   onLoginRequested?: () => void
   onOpenLists?: () => void
+  mobileNavigation?: ReactNode
+  initialMode?: 'edit' | 'delete'
 }) {
-  const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view')
+  const [mode, setMode] = useState<'view' | 'edit' | 'delete'>(() => usuario?.role === 'admin' ? initialMode ?? 'view' : 'view')
+  const compact = useCatalogMobile()
+  const [mobileAction, setMobileAction] = useState<'save' | 'review' | null>(null)
+  const mobilePane = compact ? mobileAction : null
+  const detailDialog = useRef<HTMLDivElement>(null)
+  const detailPosition = useRef(0)
+  const [listsFailed, setListsFailed] = useState(false)
+  const [listAttempt, setListAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [failedCoverUrl, setFailedCoverUrl] = useState('')
@@ -36,6 +52,8 @@ export function MovieDetail({
   const [selectedListId, setSelectedListId] = useState('')
   const [savedListName, setSavedListName] = useState('')
   const [externalTrailerUrl, setExternalTrailerUrl] = useState<string | null>(null)
+  const [trailerLookupFailed, setTrailerLookupFailed] = useState(false)
+  const [trailerLookupAttempt, setTrailerLookupAttempt] = useState(0)
   const [myReview, setMyReview] = useState<AvaliacaoLeitura | null>(null)
   const focusAfterChange = useRef(false)
   const feedback = useRef<HTMLParagraphElement>(null)
@@ -54,12 +72,17 @@ export function MovieDetail({
     if (!usuario) return
     const controller = new AbortController()
     void listarListas(controller.signal)
-      .then((lists) => setPersonalLists(Array.isArray(lists) ? lists : []))
+      .then((lists) => {
+        if (!controller.signal.aborted) setPersonalLists(Array.isArray(lists) ? lists : [])
+      })
       .catch(() => {
-        if (!controller.signal.aborted) setPersonalLists([])
+        if (!controller.signal.aborted) {
+          setPersonalLists([])
+          setListsFailed(true)
+        }
       })
     return () => controller.abort()
-  }, [usuario])
+  }, [listAttempt, usuario])
   useEffect(() => {
     if (!usuario) {
       setMyReview(null)
@@ -82,11 +105,13 @@ export function MovieDetail({
       .then((data) => {
         if (!controller.signal.aborted) setExternalTrailerUrl(data.url_trailer)
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setExternalTrailerUrl(null)
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return
+        setExternalTrailerUrl(null)
+        setTrailerLookupFailed(!(cause instanceof ErroDaApi && cause.status === 404))
       })
     return () => controller.abort()
-  }, [movie])
+  }, [movie, trailerLookupAttempt])
   const people = (role: string) =>
     movie?.pessoas
       .filter((person) => person.papel === role)
@@ -95,6 +120,27 @@ export function MovieDetail({
   const coverUrl = movie?.url_backdrop ?? movie?.url_poster
   const trailerUrl = youtubeEmbedUrl(movie?.url_trailer ?? externalTrailerUrl ?? '')
   const selectedList = personalLists?.find((list) => list.id === selectedListId)
+  function openMobileAction(action: 'save' | 'review') {
+    if (!usuario) {
+      onLoginRequested()
+      return
+    }
+    const dialog = detailDialog.current?.closest('dialog')
+    detailPosition.current = dialog?.scrollTop ?? 0
+    setMobileAction(action)
+    dialog?.scrollTo({ top: 0 })
+  }
+
+  function closeMobileAction() {
+    if (busy || listMutation.pending) return
+    setMobileAction(null)
+    requestAnimationFrame(() => {
+      const dialog = detailDialog.current?.closest('dialog')
+      dialog?.scrollTo({ top: detailPosition.current })
+      dialog?.querySelector<HTMLElement>(`[data-mobile-action="${mobileAction}"]`)?.focus({ preventScroll: true })
+    })
+  }
+
   function saveToSelectedList() {
     if (!selectedList) return
     void listMutation.run(
@@ -111,9 +157,9 @@ export function MovieDetail({
             ? 'Excluir filme'
             : (movie?.titulo ?? 'Detalhes do filme')
       }
-      onClose={onClose}
-      className="detail-dialog"
-      busy={busy || deletion.pending}
+      onClose={mobilePane ? closeMobileAction : onClose}
+      className={`detail-dialog ${mode === 'view' ? 'detail-dialog--view' : ''} ${mobilePane ? `detail-dialog--${mobilePane}` : ''}`}
+      busy={busy || deletion.pending || listMutation.pending}
     >
       {notice && (
         <p ref={feedback} tabIndex={-1} className="success-message detail-notice" role="status">
@@ -138,12 +184,26 @@ export function MovieDetail({
         />
       ) : mode === 'delete' && movie ? (
         <div className="editor-body delete-confirmation">
+          {compact ? <>
+            <div className="movie-editor-mobile-header">
+              <button className="button" type="button" aria-label="Voltar" onClick={onClose}
+                disabled={deletion.pending}><img width={21} height={21} src={backArrow} alt="" /></button>
+              <span>Excluir filme?</span>
+            </div>
+            <h2>Excluir filme?</h2>
+            <div className="mobile-request-error movie-delete-card">
+              <span className="mobile-request-error-icon"><Icon name="close" /></span>
+              <h3>Excluir filme?</h3>
+              <p>O filme e as avaliações associadas serão removidos do catálogo.</p>
+            </div>
+          </> : <>
           <p className="eyebrow">GESTÃO DO CATÁLOGO</p>
           <h2>Excluir este filme?</h2>
           <p>
             Você vai excluir <strong>{movie.titulo}</strong> e suas avaliações. Esta ação não pode
             ser desfeita.
           </p>
+          </>}
           {deletion.error && (
             <p role="alert" className="form-error">
               {deletion.error}
@@ -178,6 +238,22 @@ export function MovieDetail({
             </button>
           </div>
         </div>
+      ) : compact && mode === 'view' && (loading || error) ? (
+        <div className="mobile-detail-state">
+          <div className="detail-mobile-heading">
+            <button className="button" type="button" aria-label="Voltar" onClick={onClose}>
+              <img width={21} height={21} src={backArrow} alt="" />
+            </button>
+            <span>Filme · {loading ? 'Carregando' : 'Erro'}</span>
+          </div>
+          <div className="mobile-detail-state-content">
+            <h2>Detalhe do filme</h2>
+            {loading ? <MobileRequestState text="Carregando ficha e avaliações…" /> :
+              <MobileRequestState title="Não foi possível abrir o filme"
+                text="Você pode tentar novamente ou voltar ao catálogo." onRetry={retry} />}
+          </div>
+          {mobileNavigation}
+        </div>
       ) : loading ? (
         <p className="dialog-state" role="status">
           Preparando os detalhes…
@@ -193,9 +269,15 @@ export function MovieDetail({
       ) : (
         movie && (
           <>
+            {compact && <div className="detail-mobile-heading" ref={detailDialog}>
+              <button className="button" onClick={mobilePane ? closeMobileAction : onClose} disabled={busy || listMutation.pending}>Voltar</button>
+              <span>{mobilePane === 'save' ? 'Salvar na lista' : mobilePane === 'review' ? 'Avaliar filme' : 'Detalhe do filme'}</span>
+            </div>}
             <div className="detail-cover">
-              {coverUrl && failedCoverUrl !== coverUrl && (
+              {compact && movie.url_poster && failedCoverUrl !== movie.url_poster && <img className="detail-mobile-poster" src={movie.url_poster} alt="" referrerPolicy="no-referrer" onError={() => setFailedCoverUrl(movie.url_poster ?? '')} />}
+              {!compact && coverUrl && failedCoverUrl !== coverUrl && (
                 <img
+                  className="catalog-desktop-only"
                   src={coverUrl.replace('/t/p/w1280/', '/t/p/w780/')}
                   alt=""
                   decoding="async"
@@ -211,9 +293,11 @@ export function MovieDetail({
                 <h2>{movie.titulo}</h2>
                 <p>
                   {movie.ano_lancamento ?? 'Ano não informado'} ·{' '}
-                  {movie.duracao_minutos == null
-                    ? 'Duração não informada'
-                    : `${movie.duracao_minutos} min`}
+                  {compact && movie.generos.length > 0
+                    ? movie.generos.map((genre) => genre.nome).join(', ')
+                    : movie.duracao_minutos == null
+                      ? 'Duração não informada'
+                      : `${movie.duracao_minutos} min`}
                 </p>
               </div>
             </div>
@@ -267,6 +351,15 @@ export function MovieDetail({
                 </div>
                 {!usuario ? (
                   <button className="button button-outline" onClick={onLoginRequested}>Entrar para salvar</button>
+                ) : compact && listsFailed ? (
+                  <div role="alert">
+                    <p>Não foi possível carregar suas listas.</p>
+                    <button type="button" className="button button-outline" onClick={() => {
+                      setPersonalLists(null)
+                      setListsFailed(false)
+                      setListAttempt((value) => value + 1)
+                    }}>Tentar novamente</button>
+                  </div>
                 ) : personalLists === null ? (
                   <p className="muted">Carregando suas listas…</p>
                 ) : personalLists.length === 0 ? (
@@ -283,11 +376,24 @@ export function MovieDetail({
                   </div>
                 )}
                 {savedListName && <p className="success-message" role="status">Adicionado a {savedListName}.</p>}
+                {mobilePane === 'save' && savedListName && <button className="button button-outline" type="button" onClick={onOpenLists}>Ver minhas listas</button>}
                 {listMutation.error && <p className="form-error" role="alert">{listMutation.error}</p>}
               </section>
-              <h3>Sinopse</h3>
-              <p className="synopsis">{movie.sinopse || 'Ainda não há sinopse para este filme.'}</p>
-              {trailerUrl && (
+              <section className="detail-synopsis">
+                <h3>Sinopse</h3>
+                <p className="synopsis">{movie.sinopse || 'Ainda não há sinopse para este filme.'}</p>
+              </section>
+              {compact && !trailerUrl && trailerLookupFailed && <section className="mobile-film-trailer" aria-label="Trailer oficial">
+                <p role="status">Não foi possível carregar o trailer.</p>
+                <button type="button" className="button" onClick={() => {
+                  setTrailerLookupFailed(false)
+                  setTrailerLookupAttempt((value) => value + 1)
+                }}>Tentar novamente</button>
+              </section>}
+              {trailerUrl && (compact ? (
+                <MobileTrailer key={trailerUrl} id={new URL(trailerUrl).pathname.split('/').at(-1) ?? ''} title={movie.titulo}
+                  cover={coverUrl} fallback={movie.url_poster} />
+              ) : (
                 <section className="movie-trailer" aria-label="Trailer">
                   <h3>Trailer oficial</h3>
                   <iframe
@@ -297,7 +403,7 @@ export function MovieDetail({
                     allowFullScreen
                   />
                 </section>
-              )}
+              ))}
               <dl className="credits">
                 <div>
                   <dt>Direção</dt>
@@ -367,9 +473,9 @@ export function MovieDetail({
                   </dl>
                 </details>
               )}
-              <section className="reviews">
+              <section className="reviews" id="movie-reviews">
                 <p className="eyebrow">OUTROS OLHARES</p>
-                <h3>O que acharam do filme</h3>
+                <h3>{mobilePane === 'review' ? movie.titulo : 'O que acharam do filme'}</h3>
                 {usuario ? (
                   <ReviewForm
                     key={myReview?.id ?? `nova-${id}`}
@@ -378,7 +484,8 @@ export function MovieDetail({
                     onBusyChange={setBusy}
                     onSaved={() => {
                       focusAfterChange.current = true
-                      setNotice('Avaliação publicada. Sua nota já faz parte da média.')
+                      setNotice(mobilePane ? 'Avaliação salva.' : 'Avaliação publicada. Sua nota já faz parte da média.')
+                      if (mobilePane) setMobileAction(null)
                       void obterMinhaAvaliacao(id).then(setMyReview).catch(() => setMyReview(null))
                       retry()
                       onChanged?.()
@@ -386,6 +493,7 @@ export function MovieDetail({
                     onDeleted={() => {
                       focusAfterChange.current = true
                       setNotice('Avaliação removida. A média do filme foi atualizada.')
+                      if (mobilePane) setMobileAction(null)
                       setMyReview(null)
                       retry()
                       onChanged?.()
@@ -399,7 +507,7 @@ export function MovieDetail({
                     </button>
                   </div>
                 )}
-                {movie.avaliacoes.length ? (
+                {!mobilePane && (movie.avaliacoes.length ? (
                   <ul>
                     {movie.avaliacoes.map((review) => (
                       <li key={review.id}>
@@ -416,9 +524,13 @@ export function MovieDetail({
                   </ul>
                 ) : (
                   <p className="muted">Este filme ainda não tem resenhas.</p>
-                )}
+                ))}
               </section>
             </div>
+            {compact && <div className="detail-mobile-actions">
+              <button className="button" type="button" data-mobile-action="save" onClick={() => openMobileAction('save')}>Salvar</button>
+              <button className="button" type="button" data-mobile-action="review" onClick={() => openMobileAction('review')}>Avaliar</button>
+            </div>}
           </>
         )
       )}

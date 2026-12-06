@@ -43,11 +43,12 @@ export function AnalyticsDashboard({
   )
 
   return (
-    <main className="analytics-page" id="analytics">
+    <main className={`analytics-page${demo ? ' analytics-page--demo' : ''}`} id="analytics">
       <header className="analytics-header">
         <div>
-          <p className="eyebrow"><span className="red-line" />{demo ? 'DEMONSTRAÇÃO' : 'PAINEL ADMINISTRATIVO'}</p>
+          <p className="eyebrow"><span className="red-line" />{demo ? <><span className="analytics-desktop-label">DEMONSTRAÇÃO</span><span className="analytics-mobile-label">DEMONSTRAÇÃO · SOMENTE LEITURA</span></> : 'PAINEL ADMINISTRATIVO'}</p>
           <h1>Analytics</h1>
+          <span className="analytics-mobile-period">Últimos {periodo} dias</span>
           {demo ? <p>Analytics do chatbot com dados de exemplo. Somente leitura.</p> : <div className="analytics-tabs" role="group" aria-label="Visão do Analytics">
             <button type="button" aria-pressed={view === 'platform'} onClick={() => setView('platform')}>Plataforma</button>
             <button type="button" aria-pressed={view === 'genai'} onClick={() => setView('genai')}>Chatbot</button>

@@ -1,0 +1,982 @@
+.taste-map-mobile-intro,
+.analytics-mobile-period,
+.analytics-mobile-label {
+  display: none;
+}
+
+@media (max-width: 767px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  :is(#mapa-de-gostos, #analytics, #chatbot) {
+    --data-mobile-background: #0b0c0e;
+    --data-mobile-surface: #16171a;
+    --data-mobile-control: #242528;
+    --data-mobile-text: #f5f4f7;
+    --data-mobile-muted: #aaaab4;
+    --data-mobile-accent: #ff9ca5;
+    --data-mobile-gutter: clamp(16px, 5.13vw, 20px);
+    --data-mobile-heading: 'Barlow Condensed', sans-serif;
+    font-family: Manrope, sans-serif;
+    color: var(--data-mobile-text);
+    background: var(--data-mobile-background);
+  }
+
+  #mapa-de-gostos {
+    min-height: 0;
+    padding: 23px var(--data-mobile-gutter) 24px;
+  }
+
+  #mapa-de-gostos .taste-map-header {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  #mapa-de-gostos .taste-map-header::before,
+  #mapa-de-gostos .taste-map-header::after,
+  #mapa-de-gostos .taste-map-header .eyebrow,
+  #mapa-de-gostos .taste-map-footnote:not([role]) {
+    display: none;
+  }
+
+  #mapa-de-gostos .taste-map-header h1 {
+    font: 700 40px/1 var(--data-mobile-heading);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .taste-map-mobile-intro {
+    display: block;
+    margin: 8px 0 0;
+    color: var(--data-mobile-muted);
+    font-size: 14px;
+    line-height: 21px;
+  }
+
+  #mapa-de-gostos .taste-map-content {
+    width: 100%;
+    padding-top: 14px;
+  }
+
+  #mapa-de-gostos .taste-map-controls {
+    margin-bottom: 15px;
+  }
+
+  #mapa-de-gostos .taste-map-search,
+  #mapa-de-gostos .taste-map-refresh {
+    min-height: 48px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--data-mobile-control);
+    color: var(--data-mobile-text);
+    font: 600 14px/1.4 Manrope, sans-serif;
+  }
+
+  #mapa-de-gostos .taste-map-search svg {
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+  }
+
+  #mapa-de-gostos .taste-map-search input {
+    color: var(--data-mobile-text);
+    font-size: 16px;
+    font-weight: 400;
+  }
+
+  #mapa-de-gostos .taste-map-search input::placeholder {
+    color: var(--data-mobile-muted);
+    font-size: 14px;
+  }
+
+  #mapa-de-gostos .taste-map-workspace {
+    display: block;
+    min-height: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  #mapa-de-gostos .taste-map-graph-wrap {
+    position: relative;
+    overflow: hidden;
+    padding: 0;
+    border-radius: 16px;
+    background: #15161b;
+  }
+
+  .taste-map-key {
+    position: absolute;
+    z-index: 1;
+    inset: 14px 0 auto;
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    color: #c1c1cd;
+    font-size: 10px;
+    font-weight: 600;
+    pointer-events: none;
+  }
+
+  #mapa-de-gostos .taste-map-graph {
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  #mapa-de-gostos .taste-map-edge {
+    stroke-dasharray: none;
+    animation: none;
+  }
+
+  #mapa-de-gostos .taste-map-node--recomendado image {
+    opacity: 1;
+  }
+
+  #mapa-de-gostos .taste-map-label {
+    fill: var(--data-mobile-text);
+    stroke: #15161b;
+    font-family: Manrope, sans-serif;
+    font-weight: 600;
+  }
+
+  #mapa-de-gostos .taste-map-node--avaliado .taste-map-label[x="26"],
+  #mapa-de-gostos .taste-map-score[x="26"] {
+    text-anchor: start;
+  }
+
+  #mapa-de-gostos .taste-map-score {
+    fill: var(--node-color);
+    font: 400 10px Manrope, sans-serif;
+  }
+
+  #mapa-de-gostos .taste-map-inspector,
+  #mapa-de-gostos .taste-map-empty,
+  #mapa-de-gostos .taste-map-state {
+    margin-top: 12px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--data-mobile-surface);
+  }
+
+  #mapa-de-gostos .taste-map-inspector {
+    display: block;
+    min-height: 0;
+    padding: 16px;
+  }
+
+  #mapa-de-gostos .taste-map-inspector > :is(img, .taste-map-inspector-fallback) {
+    display: none;
+  }
+
+  #mapa-de-gostos .taste-map-inspector .eyebrow {
+    color: var(--data-mobile-accent);
+    font: 700 12px/1.4 Manrope, sans-serif;
+    letter-spacing: 0;
+  }
+
+  #mapa-de-gostos .taste-map-inspector h2 {
+    margin: 0 0 8px;
+    color: var(--data-mobile-text);
+    font: 700 24px/1.15 var(--data-mobile-heading);
+    letter-spacing: 0;
+  }
+
+  #mapa-de-gostos .taste-map-inspector :is(p, strong, small):not(.eyebrow) {
+    display: block;
+    margin: 0;
+    color: var(--data-mobile-muted);
+    font: 400 14px/1.45 Manrope, sans-serif;
+  }
+
+  #mapa-de-gostos .taste-map-inspector .button {
+    min-height: 45px;
+    margin-top: 12px;
+    padding-inline: 16px;
+    border: 0;
+    border-radius: 12px;
+    color: #0b0c0e;
+    background: #ff333e;
+    font: 700 14px/1.4 Manrope, sans-serif;
+  }
+
+  #mapa-de-gostos .taste-map-inspector .button svg {
+    display: none;
+  }
+
+  .taste-map-mobile-actions > p {
+    margin: 14px 0;
+    color: var(--data-mobile-muted);
+    font-size: 14px;
+  }
+
+  .taste-map-mobile-actions > button {
+    margin-top: 12px;
+  }
+
+  .taste-map-mobile-actions > p + button {
+    margin-top: 0;
+  }
+
+  #analytics {
+    min-height: 0;
+    padding: 20px var(--data-mobile-gutter) 28px;
+    background: #0d0e0e;
+  }
+
+  #analytics .analytics-header {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  #analytics .analytics-header::before,
+  #analytics .analytics-header::after,
+  #analytics .analytics-header .red-line,
+  #analytics .analytics-header > div > p:not(.eyebrow),
+  #analytics .analytics-period > span,
+  #analytics .analytics-desktop-label {
+    display: none;
+  }
+
+  #analytics .analytics-header h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  #analytics .analytics-mobile-label,
+  #analytics .analytics-mobile-period {
+    display: block;
+  }
+
+  #analytics .analytics-header .eyebrow {
+    display: block;
+    margin: 0 0 12px;
+    color: var(--data-mobile-accent);
+    font: 700 12px/1.35 Manrope, sans-serif;
+    letter-spacing: 0;
+  }
+
+  #analytics :is(.analytics-mobile-period, .genai-metrics > h2, .analytics-section-heading h2, .genai-history-heading h2) {
+    margin: 0 0 12px;
+    color: var(--data-mobile-text);
+    font: 700 24px/1.15 var(--data-mobile-heading);
+    letter-spacing: 0;
+  }
+
+  #analytics .analytics-period,
+  #analytics .genai-chart-controls {
+    display: grid;
+    gap: 14px;
+    width: 100%;
+    margin: 12px 0 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  #analytics :is(.analytics-period, .analytics-tabs, .genai-chart-controls) button,
+  #analytics .genai-metric-help summary {
+    width: 100%;
+    min-height: 45px;
+    padding: 12px 15px;
+    border: 0;
+    border-radius: 10px;
+    color: var(--data-mobile-text);
+    background: var(--data-mobile-control);
+    font: 600 14px/1.4 Manrope, sans-serif;
+    text-align: left;
+  }
+
+  #analytics :is(.analytics-period, .analytics-tabs, .genai-chart-controls) button[aria-pressed="true"] {
+    color: var(--data-mobile-accent);
+    background: #501d25;
+  }
+
+  #analytics .analytics-content {
+    width: 100%;
+    padding-top: 16px;
+  }
+
+  #analytics .genai-metrics-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  #analytics :is(.genai-metric, .analytics-panel, .analytics-chart-panel) {
+    min-width: 0;
+    padding: 14px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--data-mobile-surface);
+  }
+
+  #analytics .genai-metric {
+    grid-row: auto;
+    grid-template-rows: none;
+    min-height: 0;
+    gap: 9px;
+  }
+
+  #analytics .genai-metric > strong {
+    color: var(--data-mobile-text);
+    font: 700 30px/1 var(--data-mobile-heading);
+  }
+
+  #analytics .genai-metric :is(span, small) {
+    color: var(--data-mobile-muted);
+  }
+
+  #analytics .genai-metric-help {
+    position: static;
+    margin-top: 9px;
+  }
+
+  #analytics .genai-metric-help summary {
+    display: flex;
+    align-items: center;
+  }
+
+  #analytics .genai-metric-help summary span {
+    color: inherit;
+  }
+
+  #analytics .genai-metric-help > div {
+    position: static;
+    width: auto;
+    margin-top: 8px;
+  }
+
+  #analytics .genai-outcome-grid,
+  #analytics .genai-filters {
+    grid-template-columns: 1fr;
+  }
+
+  #analytics .genai-request-search > div,
+  #analytics .genai-history-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  #chatbot {
+    --chat-accent: #ff8994;
+    --chat-background: var(--data-mobile-background);
+    --chat-sidebar-background: var(--data-mobile-surface);
+    --chat-composer-background: var(--data-mobile-control);
+    --chat-border: #292a2e;
+    min-height: 0;
+    padding: 0;
+  }
+
+  #chatbot .chatbot-chat-area {
+    height: calc(var(--chat-visible-height, 100dvh) - var(--mobile-nav-height, 78px));
+    min-height: 310px;
+  }
+
+  #chatbot .chatbot-chat-column {
+    padding: 23px var(--data-mobile-gutter) 10px;
+  }
+
+  #chatbot .chatbot-chat-column:not(:has(.chatbot-messages)) {
+    overflow-y: auto;
+  }
+
+  .chatbot-mobile-intro h1 {
+    margin: 0;
+    color: var(--data-mobile-text);
+    font: 700 40px/1.05 var(--data-mobile-heading);
+  }
+
+  .chatbot-mobile-intro p {
+    margin: 7px 0 0;
+    color: var(--data-mobile-muted);
+    font-size: 14px;
+  }
+
+  #chatbot .chatbot-conversation-heading {
+    display: flex;
+    justify-content: flex-start;
+    gap: 8px;
+    min-height: 0;
+    margin: 14px 0 15px;
+    padding: 0;
+  }
+
+  #chatbot .chatbot-conversation-actions {
+    display: contents;
+  }
+
+  #chatbot .chatbot-conversation-heading h1,
+  #chatbot .chatbot-layout-trigger,
+  #chatbot .chatbot-temporary-trigger:disabled {
+    display: none;
+  }
+
+  #chatbot .chatbot-conversation-title {
+    order: 1;
+  }
+
+  #chatbot .chatbot-temporary-trigger {
+    order: 2;
+  }
+
+  #chatbot :is(.chatbot-history-toggle, .chatbot-help-trigger, .chatbot-temporary-trigger),
+  #chatbot .chatbot-mobile-help-heading button {
+    min-height: 35px;
+    padding: 8px 13px;
+    border: 0;
+    border-radius: 999px;
+    color: var(--data-mobile-text);
+    background: var(--data-mobile-control);
+    font: 700 12px/1.4 Manrope, sans-serif;
+  }
+
+  #chatbot .chatbot-welcome {
+    margin: 0;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--data-mobile-surface);
+    text-align: left;
+  }
+
+  .chatbot-mobile-welcome-icon {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    margin-bottom: 13px;
+    border-radius: 12px;
+    background: var(--data-mobile-control);
+  }
+
+  #chatbot .chatbot-welcome h2,
+  .chatbot-mobile-help-heading h2 {
+    margin: 0;
+    font: 700 24px/1.15 var(--data-mobile-heading);
+    letter-spacing: 0;
+  }
+
+  #chatbot .chatbot-welcome p {
+    margin: 12px 0 0;
+    color: var(--data-mobile-muted);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  #chatbot .chatbot-suggestions {
+    display: grid;
+    margin: 14px 0 12px;
+    gap: 8px;
+  }
+
+  #chatbot :is(.chatbot-suggestions button, .chatbot-mobile-analytics, .chatbot-help-group button) {
+    min-height: 45px;
+    padding: 12px 15px;
+    border: 0;
+    border-radius: 10px;
+    color: var(--data-mobile-text);
+    background: var(--data-mobile-control);
+    font: 600 14px/1.4 Manrope, sans-serif;
+    text-align: left;
+  }
+
+  #chatbot .chatbot-composer {
+    order: 5;
+    min-height: 58px;
+    margin: auto 0 0;
+    padding: 7px 8px 7px 14px;
+    gap: 8px;
+    align-items: center;
+    border: 0;
+    border-radius: 14px;
+  }
+
+  #chatbot .chatbot-composer textarea {
+    flex: 1 1 auto;
+    font-size: 16px;
+  }
+
+  #chatbot .chatbot-composer button {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+
+  #chatbot .chatbot-composer button svg,
+  #chatbot .chatbot-temporary-trigger svg {
+    display: block;
+  }
+
+  #chatbot .chatbot-conversation-actions .chatbot-temporary-trigger {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+
+  #chatbot .chatbot-conversation-actions .chatbot-temporary-trigger:disabled {
+    display: none;
+  }
+
+  #chatbot .chatbot-composer textarea::placeholder {
+    color: var(--data-mobile-muted);
+    font-size: 14px;
+  }
+
+  #chatbot .chatbot-composer button:disabled {
+    color: #a7a7b0;
+    background: #303136;
+  }
+
+  #chatbot .chatbot-mobile-analytics {
+    display: none;
+  }
+
+  #chatbot .chatbot-help-panel {
+    inset: 0;
+    width: auto;
+    max-height: none;
+    padding: 20px var(--data-mobile-gutter);
+    border: 0;
+    border-radius: 0;
+    background: var(--data-mobile-background);
+  }
+
+  .chatbot-mobile-help-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 16px;
+  }
+
+  #chatbot .chatbot-help-group {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  #chatbot .chatbot-help-group h3 {
+    color: var(--data-mobile-accent);
+  }
+
+  #chatbot .chatbot-help-group h3::before {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  #chatbot .chatbot-chat-column:has(.chatbot-welcome) {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+  }
+
+  #chatbot .chatbot-chat-column:has(.chatbot-welcome) .chatbot-mobile-intro,
+  #chatbot .chatbot-welcome :is(p, .chatbot-mobile-welcome-icon) {
+    display: none;
+  }
+
+  #chatbot .chatbot-welcome {
+    grid-row: 1;
+    padding: 0;
+    background: transparent;
+  }
+
+  #chatbot .chatbot-conversation-heading {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+  }
+
+  #chatbot .chatbot-conversation-heading button {
+    width: 100%;
+    min-height: 45px;
+    justify-content: flex-start;
+    border-radius: 10px;
+    text-align: left;
+  }
+
+  #chatbot .chatbot-chat-column:has(.chatbot-welcome) :is(.chatbot-suggestions, .chatbot-composer) {
+    margin: 0;
+  }
+
+  #chatbot .chatbot-chat-column:has(.chatbot-welcome) .chatbot-mobile-analytics {
+    order: 6;
+    display: block;
+  }
+}
+
+.chatbot-mobile-label,
+.chatbot-mobile-bars {
+  display: none;
+}
+
+@media (max-width: 767px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  #chatbot .chatbot-mobile-label {
+    display: inline;
+  }
+
+  #chatbot :is(.chatbot-desktop-label, .chatbot-result--help .chatbot-answer-actions) {
+    display: none;
+  }
+
+  #chatbot .chatbot-messages {
+    gap: 16px;
+    padding: 0 0 12px;
+  }
+
+  #chatbot .chatbot-message {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+  }
+
+  #chatbot .chatbot-message--user > p {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    color: var(--data-mobile-text);
+    background: transparent;
+    font-size: 14px;
+  }
+
+  #chatbot .chatbot-mobile-author,
+  #chatbot .chatbot-result-kind {
+    color: var(--data-mobile-accent);
+    font: 600 12px/1.4 Manrope, sans-serif;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  #chatbot .chatbot-messages:has(.chatbot-result--help) .chatbot-message--user,
+  #chatbot .chatbot-result--help {
+    width: 100%;
+    padding: 16px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--data-mobile-surface);
+  }
+
+  #chatbot .chatbot-result--conversation:not(.chatbot-result--help) {
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  #chatbot .chatbot-result-answer {
+    color: var(--data-mobile-text);
+    font: 400 14px/1.4 Manrope, sans-serif;
+  }
+
+  #chatbot .chatbot-mobile-source {
+    display: block;
+    margin: 8px 0 0;
+    color: var(--data-mobile-muted);
+    font-size: 12px;
+  }
+
+  #chatbot .chatbot-result--conversation .chatbot-answer-actions {
+    display: block;
+    margin-top: 12px;
+  }
+
+  #chatbot .chatbot-result--help .chatbot-answer-actions {
+    display: none;
+  }
+
+  #chatbot :is(.chatbot-copy-answer, .chatbot-export-png, .chatbot-export-csv, .chatbot-jump-to-end, .chatbot-retry, .chatbot-result-data summary, .chatbot-mobile-help-entry) {
+    width: 100%;
+    min-height: 44px;
+    justify-content: flex-start;
+    padding: 11px 12px;
+    border: 0;
+    border-radius: 10px;
+    color: var(--data-mobile-text);
+    background: var(--data-mobile-control);
+    font: 600 14px/1.4 Manrope, sans-serif;
+    text-align: left;
+  }
+
+  #chatbot .chatbot-mobile-help-entry {
+    margin: 0 0 10px;
+    color: #0b0c0e;
+    background: #ff333e;
+    text-align: center;
+  }
+
+  #chatbot .chatbot-chart-card--barras {
+    display: grid;
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  #chatbot .chatbot-chart-card--barras figcaption,
+  #chatbot .chatbot-chart-card--barras figcaption > div {
+    display: contents;
+  }
+
+  #chatbot .chatbot-chart-card--barras figcaption > :is(span, small),
+  #chatbot .chatbot-chart-card--barras .chatbot-export-png svg {
+    display: none;
+  }
+
+  #chatbot .chatbot-chart-card--barras > .chatbot-chart {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  #chatbot .chatbot-chart-card--barras figcaption strong {
+    margin: 0;
+    color: var(--data-mobile-text);
+    font: 700 24px/1.1 var(--data-mobile-heading);
+  }
+
+  #chatbot .chatbot-chart-card--barras .chatbot-export-png {
+    order: 2;
+  }
+
+  #chatbot .chatbot-mobile-bars {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--data-mobile-surface);
+    list-style: none;
+  }
+
+  #chatbot .chatbot-mobile-bars li {
+    display: grid;
+    gap: 5px;
+  }
+
+  #chatbot .chatbot-mobile-bars strong {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  #chatbot .chatbot-mobile-bars span {
+    height: 5px;
+    border-radius: 999px;
+    background: #ed6b87;
+  }
+
+  #chatbot .chatbot-mobile-bars span.is-negative {
+    background: #afa3ff;
+  }
+
+  #chatbot .chatbot-mobile-bars small {
+    color: var(--data-mobile-muted);
+    font-size: 12px;
+  }
+
+  #chatbot :is(.chatbot-insights, .chatbot-result-data, .chatbot-error-wrap) {
+    padding: 14px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--data-mobile-surface);
+  }
+
+  #chatbot .chatbot-insights > span {
+    color: var(--data-mobile-accent);
+  }
+
+  #chatbot .chatbot-result-table-wrap {
+    overflow-x: auto;
+  }
+}
+
+.genai-summary-compact,
+.genai-more-metrics,
+.genai-mobile-outcome {
+  display: none;
+}
+
+@media (max-width: 359px) {
+  #analytics .analytics-mobile-period {
+    display: none;
+  }
+
+  #analytics .analytics-header .eyebrow {
+    margin-bottom: 0;
+  }
+
+  #analytics .analytics-period {
+    gap: 9px;
+    margin-top: 0;
+  }
+
+  #analytics .analytics-content {
+    padding-top: 0;
+  }
+
+  #analytics .genai-metrics {
+    display: contents;
+  }
+
+  #analytics .genai-metrics > h2 {
+    margin: 0;
+  }
+
+  #analytics .analytics-header {
+    display: contents;
+  }
+
+  #analytics {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  #analytics .analytics-period {
+    order: 1;
+  }
+
+  #analytics .analytics-content {
+    display: contents;
+  }
+
+  #analytics .genai-analytics {
+    display: contents;
+  }
+
+  #analytics :is(.genai-summary-compact, .genai-state, .genai-metrics-grid, .genai-outcome-panel, .genai-trend-panel, .genai-more-metrics, .genai-models-panel, .genai-history-panel) {
+    order: 2;
+  }
+
+  #analytics .genai-summary-compact {
+    display: grid;
+    gap: 8px;
+    padding: 13px 12px;
+    border-radius: 12px;
+    background: var(--data-mobile-surface);
+  }
+
+  #analytics .genai-summary-compact strong {
+    color: var(--data-mobile-text);
+    font: 700 27px/1 var(--data-mobile-heading);
+  }
+
+  #analytics .genai-summary-compact p {
+    margin: 0;
+    color: var(--data-mobile-muted);
+    font-size: 13px;
+  }
+
+  #analytics :is(.genai-outcome-panel, .genai-trend-panel) {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  #analytics :is(.genai-outcome-panel, .genai-trend-panel) :is(.eyebrow, .genai-history-heading > span, .genai-panel-heading > span) {
+    display: none;
+  }
+
+  #analytics .genai-outcome-grid {
+    gap: 9px;
+  }
+
+  #analytics .genai-outcome-card {
+    display: block;
+    min-height: 45px;
+    padding: 12px 13px;
+    border: 0;
+    border-radius: 10px;
+    color: var(--data-mobile-text);
+    background: var(--data-mobile-control);
+    font: 600 14px/1.4 Manrope, sans-serif;
+  }
+
+  #analytics .genai-outcome-card > :not(.genai-mobile-outcome) {
+    display: none;
+  }
+
+  #analytics .genai-mobile-outcome {
+    display: inline;
+  }
+
+  #analytics .genai-more-metrics {
+    display: block;
+  }
+
+  #analytics .genai-more-metrics summary {
+    margin-bottom: 8px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--data-mobile-control);
+    font-size: 14px;
+    cursor: pointer;
+  }
+}
+
+@media (max-width: 767px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .chatbot-content .chatbot-composer[hidden] { display: none; }
+  .chatbot-mobile-new-question {
+    min-height: 48px;
+    width: 100%;
+    margin-top: 12px;
+    border-radius: 12px;
+    background: #ed343b;
+    color: #1c1014;
+  }
+}
+@media (max-width: 767px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .genai-history-panel :is(.genai-request-search, .genai-filter-fieldset)[hidden] { display: none; }
+  .genai-history-panel .analytics-history-disclosure {
+    width: 100%;
+    justify-content: flex-start;
+    min-height: 44px;
+    margin-block: 0 12px;
+    padding-inline: 16px;
+    border-radius: 12px;
+    background: #25262a;
+    color: #f1f1f3;
+    text-align: left;
+  }
+}
+
+@media (max-width: 767px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .genai-history-panel .genai-history-card {
+    padding: 14px;
+    border: 0;
+    border-radius: 16px;
+    background: #16171b;
+  }
+  .genai-history-panel .genai-history-card :is(.genai-history-card-meta, .genai-request-id) {
+    margin: 5px 0;
+    color: #a7a7b0;
+    font: 400 14px/1.4 Manrope, sans-serif;
+    overflow-wrap: anywhere;
+  }
+  .genai-history-panel .genai-history-card .genai-detail-button {
+    margin-top: 8px;
+    min-height: 44px;
+    width: 100%;
+    border: 0;
+    border-radius: 10px;
+    background: #25262a;
+    color: #f1f1f3;
+    text-align: left;
+  }
+}

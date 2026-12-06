@@ -4,6 +4,7 @@ import { Icon } from './Icon'
 
 export function MovieCard({ movie, onOpen }: { movie: FilmeResumo; onOpen: (id: string) => void }) {
   const [failed, setFailed] = useState(false)
+  const genre = movie.generos?.[0]?.nome
   const imageUrl = movie.url_poster ?? movie.url_backdrop
   return (
     <article className="movie-card">
@@ -44,9 +45,10 @@ export function MovieCard({ movie, onOpen }: { movie: FilmeResumo; onOpen: (id: 
           <p>
             {movie.ano_lancamento ?? 'Ano não informado'}
             <span>·</span>
-            {movie.nota_media === null
+            <span className={genre ? 'catalog-card-desktop-metadata' : 'catalog-card-meta'}>{movie.nota_media === null
               ? 'Sem avaliações'
-              : `${movie.quantidade_avaliacoes} ${movie.quantidade_avaliacoes === 1 ? 'avaliação' : 'avaliações'}`}
+              : `${movie.quantidade_avaliacoes} ${movie.quantidade_avaliacoes === 1 ? 'avaliação' : 'avaliações'}`}</span>
+            {genre && <span className="mobile-catalog-only catalog-card-genre">{genre}</span>}
           </p>
         </div>
       </button>

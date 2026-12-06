@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Hero } from './components/Hero'
 import { Icon } from './components/Icon'
 import { MovieDetail } from './components/MovieDetail'
@@ -16,13 +17,34 @@ import { TasteMap } from './components/TasteMap'
 import { ChatbotHub } from './components/ChatbotHub'
 import { atualizarUsuarioSessao, carregarSessao, encerrarSessao, SESSION_INVALIDATED_EVENT, type Sessao } from './auth/session'
 import { obterMapaGostos, obterUsuarioDaSessao } from './api/client'
+import { useCatalogMobile } from './hooks/useCatalogMobile'
 import './App.css'
+import './components/MobileCatalog.css'
+import './components/MobileData.css'
+import './components/MobileSocial.css'
+import { MobileGlyph, MobileHeader, MobileMenuItem, MobileNavigation, type MobileTab } from './components/MobileNavigation'
+
+type Page = 'home' | 'lists' | 'friends' | 'communities' | 'analytics' | 'analytics-demo' | 'taste-map' | 'chatbot' | 'catalog' | 'more' | 'mobile-admin'
+
+const mobileTitles: Partial<Record<Page, string>> = {
+  friends: 'Amigos',
+  communities: 'Comunidades',
+  chatbot: 'Chatbot',
+  analytics: 'Analytics',
+  'analytics-demo': 'Analytics',
+  'taste-map': 'Mapa de gostos',
+  'mobile-admin': 'Administração',
+}
 
 function App() {
-  const [page, setPage] = useState<'home' | 'lists' | 'friends' | 'communities' | 'analytics' | 'analytics-demo' | 'taste-map' | 'chatbot'>('home')
+  const [requestedPage, setPage] = useState<Page>('home')
+  const mobile = useCatalogMobile()
+  const page = !mobile && (requestedPage === 'catalog' || requestedPage === 'more' || requestedPage === 'mobile-admin') ? 'home' : requestedPage
   const [chatbotVisitado, setChatbotVisitado] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [genre, setGenre] = useState('')
+  const [mobileMovieAction, setMobileMovieAction] = useState<'edit' | 'delete'>()
+  const [mobileCommunityAction, setMobileCommunityAction] = useState<'create' | 'edit' | 'delete' | 'moderate'>()
   const [catalogVersion, setCatalogVersion] = useState(0)
   const [revision, setRevision] = useState(0)
   const [creating, setCreating] = useState(false)
@@ -36,7 +58,7 @@ function App() {
     setSession(null)
     setProfileOpen(false)
     setCreating(false)
-    setPage((current) => current === 'analytics' || current === 'taste-map' ? 'home' : current)
+    setPage((current) => current === 'analytics' || current === 'taste-map' || current === 'mobile-admin' ? 'home' : current)
   }, [])
   useEffect(() => {
     window.addEventListener(SESSION_INVALIDATED_EVENT, resetSession)
@@ -63,9 +85,44 @@ function App() {
   function anteciparMapaGostos() {
     void obterMapaGostos({ limiteNos: 24, vizinhosPorFilme: 3 }).catch(() => undefined)
   }
+  function openMobilePage(next: Page) {
+    setMobileMovieAction(undefined)
+    setMobileCommunityAction(undefined)
+    if (next === 'chatbot') setChatbotVisitado(true)
+    setPage(next)
+    window.scrollTo(0, 0)
+  }
+  function openMobileAccount() {
+    if (session) setProfileOpen(true)
+    else setAuthMode('login')
+  }
+  function openMobileCatalog(action?: 'edit' | 'delete') {
+    setGenre('')
+    openMobilePage('catalog')
+    setMobileMovieAction(action)
+  }
+  function selectMobileTab(tab: MobileTab) {
+    setSelected(null)
+    if (tab === 'catalog') openMobileCatalog()
+    else openMobilePage(tab)
+  }
+  function searchMobileCatalog() {
+    flushSync(() => openMobileCatalog())
+    document.querySelector<HTMLInputElement>('#catalogo input[type="search"]')?.focus()
+  }
+  function openMobileCommunityAdmin(action: 'create' | 'edit' | 'delete' | 'moderate') {
+    openMobilePage('communities')
+    setMobileCommunityAction(action)
+  }
+  const activeTab: MobileTab = page === 'home' || page === 'catalog' || page === 'chatbot' || page === 'lists' ? page : 'more'
+
   function explore(value: string) {
     setGenre(value)
     setCatalogVersion((version) => version + 1)
+    if (mobile) {
+      openMobilePage('catalog')
+      return
+    }
     document.getElementById('catalogo')?.scrollIntoView({
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
         ? 'instant'
@@ -73,8 +130,8 @@ function App() {
     })
   }
   return (
-    <div className="app-shell">
-      <a className="skip-link" href={page === 'home' ? '#catalogo' : page === 'lists' ? '#minhas-listas' : page === 'friends' ? '#amigos' : page === 'analytics' || page === 'analytics-demo' ? '#analytics' : page === 'taste-map' ? '#mapa-de-gostos' : page === 'chatbot' ? '#chatbot' : '#comunidades'}>
+    <div className={`app-shell${page === 'catalog' ? ' mobile-catalog-page' : ''}`}>
+      <a className="skip-link" href={page === 'home' ? (mobile ? '#mobile-home' : '#catalogo') : page === 'catalog' ? '#catalogo' : page === 'more' || page === 'mobile-admin' ? '#mobile-menu' : page === 'lists' ? '#minhas-listas' : page === 'friends' ? '#amigos' : page === 'analytics' || page === 'analytics-demo' ? '#analytics' : page === 'taste-map' ? '#mapa-de-gostos' : page === 'chatbot' ? '#chatbot' : '#comunidades'}>
         Pular para o conteúdo
       </a>
       <header className={`topbar ${page !== 'home' ? 'topbar--solid' : ''} ${page === 'chatbot' ? 'topbar--chatbot' : ''}`}>
@@ -139,38 +196,86 @@ function App() {
           </div>
         )}
       </header>
-      {page === 'home' ? (
-        <main>
-          <Hero onExplore={() => explore('Animation')} paused={creating || selected !== null} />
-          <div className="content-wrap">
-          <div className="collection-intro" id="colecoes">
-            <p className="eyebrow">HISTÓRIAS PARA TODOS OS OLHARES</p>
-            <span>Explore o catálogo, um universo de cada vez.</span>
-          </div>
-          <MovieShelf
-            title="A imaginação ganha vida."
-            subtitle="Animações para ir além do mundo lá fora."
-            genre="Animation"
-            revision={revision}
-            onOpen={setSelected}
-            onExplore={explore}
-          />
-          <MovieShelf
-            title="Fora da sua zona de conforto."
-            subtitle="Futuros distantes, encontros cósmicos e novas fronteiras."
-            genre="Science Fiction"
-            revision={revision}
-            onOpen={setSelected}
-            onExplore={explore}
-          />
-          <Catalog
-            key={catalogVersion}
-            revision={revision}
-            genre={genre}
-            onGenre={setGenre}
-            onOpen={setSelected}
-          />
-          </div>
+      {page !== 'chatbot' && <MobileHeader
+        title={mobileTitles[page]}
+        onBack={() => openMobilePage(page === 'analytics' || page === 'analytics-demo' || mobileCommunityAction ? 'mobile-admin' : 'more')}
+        onHome={() => openMobilePage('home')}
+        onSearch={searchMobileCatalog}
+        onAccount={openMobileAccount}
+      />}
+      {page === 'home' || page === 'catalog' ? (
+        <main id={page === 'home' && mobile ? 'mobile-home' : undefined} tabIndex={mobile ? -1 : undefined}>
+          {page === 'home' && <div className="mobile-home-content">
+            {!session && <div className="mobile-only mobile-home-account">
+              <MobileMenuItem label="Entre para personalizar" description="Crie listas e avalie filmes."
+                onClick={openMobileAccount} icon={<MobileGlyph name="user" />} />
+            </div>}
+            {session?.usuario.role === 'admin' && <div className="mobile-only mobile-home-account">
+              <MobileMenuItem label="Área administrativa" description="Filmes, comunidades e indicadores."
+                onClick={() => openMobilePage('mobile-admin')} />
+            </div>}
+            {session && session.usuario.role !== 'admin' && <div className="mobile-only mobile-home-greeting">
+              <strong>Sua próxima sessão</strong><span>Olá, {session.usuario.nome}</span>
+            </div>}
+            <Hero onExplore={() => explore('Animation')} paused={creating || selected !== null} />
+            <div className="content-wrap">
+              <div className="collection-intro" id="colecoes">
+                <p className="eyebrow">HISTÓRIAS PARA TODOS OS OLHARES</p>
+                <span>Explore o catálogo, um universo de cada vez.</span>
+              </div>
+              <MovieShelf
+                title="A imaginação ganha vida."
+                subtitle="Animações para ir além do mundo lá fora."
+                genre="Animation"
+                revision={revision}
+                onOpen={setSelected}
+                onExplore={explore}
+              />
+              <MovieShelf
+                title="Fora da sua zona de conforto."
+                subtitle="Futuros distantes, encontros cósmicos e novas fronteiras."
+                genre="Science Fiction"
+                revision={revision}
+                onOpen={setSelected}
+                onExplore={explore}
+              />
+            </div>
+          </div>}
+          {(page === 'catalog' || !mobile) && <div className="content-wrap mobile-catalog-content">
+            <Catalog
+              key={catalogVersion}
+              revision={revision}
+              genre={genre}
+              onGenre={setGenre}
+              onOpen={setSelected}
+            />
+          </div>}
+        </main>
+      ) : page === 'more' || page === 'mobile-admin' ? (
+        <main className="mobile-only mobile-menu" id="mobile-menu" tabIndex={-1}>
+          {page === 'more' ? <>
+            <h1>Mais</h1>
+            <p>Acesse sua rede, suas preferências e sua conta.</p>
+            <MobileMenuItem label="Meu perfil" description="Avaliações, listas e atividade." onClick={openMobileAccount} />
+            <MobileMenuItem label="Amigos" description="Encontre pessoas e veja seus pedidos." onClick={() => openMobilePage('friends')} />
+            <MobileMenuItem label="Comunidades" description="Converse com quem gosta de cinema." onClick={() => openMobilePage('communities')} />
+            <MobileMenuItem label="Mapa de gostos" description="Descubra conexões entre seus filmes." onClick={() => session ? openMobilePage('taste-map') : setAuthMode('login')} />
+            <MobileMenuItem label="Administração" description="Área restrita para administradores." onClick={() => openMobilePage('mobile-admin')} />
+            {session && <MobileMenuItem label="Sair" description="Encerrar sua sessão." onClick={() => { encerrarSessao(); resetSession(); openMobilePage('home') }} />}
+          </> : <>
+            <h1>Administração</h1>
+            {session?.usuario.role === 'admin' ? <>
+              <MobileMenuItem label="Adicionar filme" description="Crie uma ficha no catálogo." onClick={() => { setNotice(''); setCreating(true) }} />
+              <MobileMenuItem label="Editar filme" description="Atualize registro e mídia." onClick={() => openMobileCatalog('edit')} />
+              <MobileMenuItem label="Excluir filme" description="Abra uma confirmação de exclusão." onClick={() => openMobileCatalog('delete')} />
+              <MobileMenuItem label="Criar comunidade" description="Gerencie grupos e conversas." onClick={() => openMobileCommunityAdmin('create')} />
+              <MobileMenuItem label="Editar comunidade" description="Atualize nome e descrição." onClick={() => openMobileCommunityAdmin('edit')} />
+              <MobileMenuItem label="Excluir comunidade" description="Abra uma confirmação de exclusão." onClick={() => openMobileCommunityAdmin('delete')} />
+              <MobileMenuItem label="Moderação" description="Revise conteúdo da comunidade." onClick={() => openMobileCommunityAdmin('moderate')} />
+              <MobileMenuItem label="Analytics" description="Acompanhe a plataforma." onClick={() => openMobilePage('analytics')} />
+            </> : <p>Área restrita para administradores.</p>}
+            <MobileMenuItem label="Analytics de demonstração" description="Veja um exemplo do painel." onClick={() => openMobilePage('analytics-demo')} />
+          </>}
         </main>
       ) : page === 'lists' ? (
         <ListHub
@@ -193,6 +298,8 @@ function App() {
       ) : (
         <main id="comunidades">
           <CommunityHub
+            key={mobile ? mobileCommunityAction ?? 'browse' : 'browse'}
+            adminAction={mobile ? mobileCommunityAction : undefined}
             usuario={session?.usuario ?? null}
             onBusyChange={setBusy}
             onLoginRequested={() => setAuthMode('login')}
@@ -203,9 +310,11 @@ function App() {
       {chatbotVisitado && (
         <div hidden={page !== 'chatbot'}>
           <ChatbotHub key={session?.usuario.id ?? 'visitante'} isAdmin={session?.usuario.role === 'admin'}
-            isAuthenticated={Boolean(session)} visible={page === 'chatbot'} />
+            isAuthenticated={Boolean(session)} visible={page === 'chatbot'}
+            onOpenAnalytics={() => openMobilePage(session?.usuario.role === 'admin' ? 'analytics' : 'analytics-demo')} />
         </div>
       )}
+      <MobileNavigation active={activeTab} onSelect={selectMobileTab} />
       <footer className="footer">
         <a className="footer-brand" href="#inicio" onClick={showHome}>
           CINEDATA
@@ -275,6 +384,7 @@ function App() {
           onClose={() => setAuthMode(null)}
         >
           <AuthForm
+            onSwitchMode={() => setAuthMode(authMode === 'cadastro' ? 'login' : 'cadastro')}
             mode={authMode}
             onBusyChange={setBusy}
             onExploreAdmin={() => {
@@ -304,6 +414,8 @@ function App() {
       )}
       {selected && (
         <MovieDetail
+          mobileNavigation={<MobileNavigation active={activeTab} onSelect={selectMobileTab} />}
+          initialMode={mobile && page === 'catalog' ? mobileMovieAction : undefined}
           key={`${selected}-${session?.usuario.id ?? 'guest'}`}
           id={selected}
           onClose={() => setSelected(null)}

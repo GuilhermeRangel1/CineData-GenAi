@@ -8,11 +8,13 @@ export function AuthForm({
   onAuthenticated,
   onBusyChange,
   onExploreAdmin,
+  onSwitchMode,
 }: {
   mode: 'login' | 'cadastro'
   onAuthenticated: (session: Sessao) => void
   onBusyChange: (busy: boolean) => void
   onExploreAdmin?: () => void
+  onSwitchMode?: () => void
 }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -69,6 +71,7 @@ export function AuthForm({
   return (
     <div className="auth-form editor-body">
       <p className="eyebrow">SUA CONTA CINEDATA</p>
+      <span className="social-mobile-only social-dialog-heading">Sua conta</span>
       <h2>{isRegistration ? 'Crie sua conta' : 'Entre na sua conta'}</h2>
       <p className="muted">
         {isRegistration
@@ -97,6 +100,7 @@ export function AuthForm({
               onChange={(event) => setEmail(event.target.value)}
               type="email"
               autoComplete="email"
+              placeholder="voce@exemplo.com"
               autoFocus={!isRegistration}
               required
             />
@@ -110,6 +114,7 @@ export function AuthForm({
               minLength={8}
               maxLength={128}
               autoComplete={isRegistration ? 'new-password' : 'current-password'}
+              placeholder="Digite sua senha"
               aria-describedby={isRegistration ? 'password-hint' : undefined}
               required
             />
@@ -118,6 +123,7 @@ export function AuthForm({
         </fieldset>
         {(error || validation) && <p role="alert" className="form-error">{error || validation}</p>}
         <div className="form-actions">
+          {onSwitchMode && <button type="button" className="button button-outline social-mobile-only" disabled={pending} onClick={() => { setValidation(''); onSwitchMode() }}>{isRegistration ? 'Já tenho conta' : 'Criar conta'}</button>}
           {!isRegistration && onExploreAdmin && (
             <button type="button" className="button button-outline" disabled={pending} onClick={onExploreAdmin}>
               Explorar como admin
