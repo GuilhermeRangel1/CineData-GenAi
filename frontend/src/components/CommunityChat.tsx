@@ -215,7 +215,14 @@ export function CommunityChat({ community, usuario, onClose, onLoginRequested, o
           ))}
         </div>
         {participating ? <form className="chat-composer" onSubmit={send}>
-          {mentionOpen && !movie && <div className="chat-film-search"><label htmlFor="chat-film"><span className="social-desktop-only">Buscar filme do catálogo</span><span className="social-mobile-only">Mencionar filme</span></label><input id="chat-film" aria-label="Buscar filme do catálogo" type="search" autoComplete="off" value={query} onChange={(event) => { setQuery(event.target.value); setResults([]); setSearchError(''); setSearching(event.target.value.trim().length >= 2) }} placeholder="Digite ao menos 2 letras" />
+          {mentionOpen && !movie && <div className="chat-film-search"><label htmlFor="chat-film"><span className="social-desktop-only">Buscar filme do catálogo</span><span className="social-mobile-only">Mencionar filme</span></label>
+            <div className="chat-film-search-controls">
+              <input id="chat-film" aria-label="Buscar filme do catálogo" type="search" autoComplete="off" value={query} onChange={(event) => { setQuery(event.target.value); setResults([]); setSearchError(''); setSearching(event.target.value.trim().length >= 2) }} placeholder="Digite ao menos 2 letras" />
+              <button type="button" className="chat-film-search-close social-mobile-only" aria-label="Fechar busca de filmes"
+                onClick={() => setMentionOpen(false)}>
+                <Icon name="close" />
+              </button>
+            </div>
             {searching && <p role="status">Buscando…</p>}{searchError && <p className="form-error" role="alert">{searchError}</p>}
             {!searching && !searchError && query.trim().length >= 2 && !results.length && <p>Nenhum filme encontrado.</p>}
             {results.length > 0 && <ul>{results.map((item) => <li key={item.id}><button type="button" onClick={() => { setMovie(item); setMentionOpen(false); input.current?.focus() }}>{item.url_poster && <img src={item.url_poster} alt="" />}<span>{item.titulo}<small>{item.ano_lancamento}</small></span><b>+</b></button></li>)}</ul>}
@@ -234,7 +241,7 @@ export function CommunityChat({ community, usuario, onClose, onLoginRequested, o
               placeholder={`Converse em ${community.nome}…`} required />
           </div>
           <div className="chat-composer-actions">
-            <button type="button" className="text-button" aria-expanded={mentionOpen}
+            <button type="button" className={mentionOpen ? 'text-button social-desktop-only' : 'text-button'} aria-expanded={mentionOpen}
               onClick={() => setMentionOpen((open) => !open)} disabled={Boolean(movie)}>
               {mentionOpen ? 'Fechar busca' : '+ Mencionar filme'}
             </button>

@@ -574,6 +574,10 @@ export function obterPerfilPublico(id: string, signal?: AbortSignal): Promise<Pe
   return requisitar<PerfilPublico>(`/perfis/${encodeURIComponent(id)}`, { signal })
 }
 
+export function listarListasPublicasDoPerfil(id: string, pagina: number, signal: AbortSignal) {
+  return requisitar<PerfilPublico['listas_publicas']>(`/perfis/${encodeURIComponent(id)}/listas?pagina=${pagina}`, { signal })
+}
+
 export function obterUsuarioDaSessao(signal?: AbortSignal): Promise<UsuarioLeitura> {
   return requisitar<UsuarioLeitura>('/auth/sessao', { signal, cache: 'no-store' })
 }

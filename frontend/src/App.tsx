@@ -422,6 +422,7 @@ function App() {
             busy={busy}
             onBusyChange={setBusy}
             onClose={() => setProfileOpen(false)}
+            onOpenLists={() => { setProfileOpen(false); openMobilePage('lists') }}
             onOpenMovie={setSelected}
             onSaved={(user) => {
               const updated = atualizarUsuarioSessao(user)

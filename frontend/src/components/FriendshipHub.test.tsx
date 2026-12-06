@@ -30,6 +30,10 @@ it('pesquisa pessoas e administra pedidos e amizades sem recarregar a página', 
     if (path.endsWith('/amigos/solicitacoes') && method === 'GET') return json(requests)
     if (path.endsWith('/amigos') && method === 'GET') return json(friends)
     if (path.endsWith('/amigos/pesquisa')) return json(parsed.searchParams.get('busca') === 'Ca' ? [{ id: 'caio', nome: 'Caio', avatar_url: null }] : [{ id: 'bia', nome: 'Bia', avatar_url: null }])
+    if (path.endsWith('/perfis/bia')) return json({
+      id: 'bia', nome: 'Bia', avatar_url: null, quantidade_amigos: 0,
+      quantidade_listas: 0, comunidades: [], avaliacoes: [], listas_publicas: [],
+    })
     if (path.endsWith('/perfis/caio')) return json({
       id: 'caio',
       nome: 'Caio',
@@ -75,15 +79,29 @@ it('pesquisa pessoas e administra pedidos e amizades sem recarregar a página', 
   expect(within(profile).getAllByRole('button', { name: /nota .* de 10/ })).toHaveLength(5)
   await userEvent.click(within(profile).getByRole('button', { name: 'Fechar' }))
   await userEvent.type(screen.getByLabelText('Encontrar pessoas'), 'Bi')
-  await screen.findByRole('button', { name: 'Enviar pedido para Bia' })
-  await userEvent.click(screen.getByRole('button', { name: 'Enviar pedido para Bia' }))
-  expect(await screen.findByText('Pedido enviado')).toBeInTheDocument()
+  await userEvent.click(await screen.findByRole('button', { name: 'Ver perfil de Bia' }))
+  const biaProfile = screen.getByRole('dialog', { name: 'Perfil de Bia' })
+  await userEvent.click(within(biaProfile).getByRole('button', { name: 'Enviar pedido de amizade para Bia' }))
+  expect(await within(biaProfile).findByText('Pedido enviado')).toBeInTheDocument()
+  expect(within(biaProfile).queryByRole('button', { name: 'Enviar pedido de amizade para Bia' })).not.toBeInTheDocument()
+  await userEvent.click(within(biaProfile).getByRole('button', { name: 'Fechar' }))
+  expect(screen.getByText('Pedido enviado')).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: 'Pedidos enviados' })).not.toBeInTheDocument()
 
   await userEvent.click(within(received).getByRole('button', { name: 'Aceitar' }))
   const friendsSection = screen.getByRole('heading', { name: 'Amigos', level: 2 }).closest('section')!
   expect(await within(friendsSection).findByText('Caio')).toBeInTheDocument()
-  await userEvent.click(within(friendsSection).getByRole('button', { name: 'Remover' }))
+  expect(within(friendsSection).queryByRole('button', { name: /Remover/ })).not.toBeInTheDocument()
+  await userEvent.click(within(friendsSection).getByRole('button', { name: 'Ver perfil de Caio' }))
+  const caioProfile = screen.getByRole('dialog', { name: 'Perfil de Caio' })
+  const remove = within(caioProfile).getByRole('button', { name: 'Remover amizade com Caio' })
+  await userEvent.click(remove)
+  await userEvent.click(within(screen.getByRole('dialog', { name: 'Remover amizade' })).getByRole('button', { name: 'Cancelar' }))
+  expect(within(friendsSection).getByText('Caio')).toBeInTheDocument()
+  await userEvent.click(remove)
+  await userEvent.click(within(screen.getByRole('dialog', { name: 'Remover amizade' })).getByRole('button', { name: 'Remover amizade' }))
+  await within(caioProfile).findByRole('button', { name: 'Enviar pedido de amizade para Caio' })
+  await userEvent.click(within(caioProfile).getByRole('button', { name: 'Fechar' }))
   await waitFor(() => expect(within(friendsSection).queryByText('Caio')).not.toBeInTheDocument())
   await userEvent.clear(screen.getByLabelText('Encontrar pessoas'))
   await userEvent.type(screen.getByLabelText('Encontrar pessoas'), 'Ca')

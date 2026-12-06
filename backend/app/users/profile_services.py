@@ -19,6 +19,8 @@ from app.users.schemas import (
     PerfilPublico,
 )
 
+LISTAS_POR_PAGINA = 6
+
 
 class PerfilPublicoService:
     def __init__(self, session: AsyncSession) -> None:
@@ -31,22 +33,15 @@ class PerfilPublicoService:
         quantidade_amigos = await self._quantidade_amigos(usuario.id)
         avaliacoes = await self._avaliacoes(usuario.id, apenas_publicas=True)
         comunidades = await self._comunidades(usuario.id)
+        listas, total = await self._listas(usuario.id, apenas_publicas=True)
         return PerfilPublico(
             id=usuario.id,
             nome=usuario.nome,
             avatar_url=usuario.avatar_url,
             quantidade_amigos=quantidade_amigos,
             avaliacoes=self._serializar_avaliacoes(avaliacoes),
-            listas_publicas=[
-                ListaPublica(
-                    id=lista.id,
-                    nome=lista.nome,
-                    quantidade_filmes=len(lista.movies),
-                    filmes=[CatalogoFilmesService._para_resumo(filme) for filme in lista.movies],
-                )
-                for lista in usuario.lists
-                if lista.visibilidade == "publica"
-            ],
+            quantidade_listas=total,
+            listas_publicas=[self._lista_publica(lista) for lista in listas],
             comunidades=self._serializar_comunidades(comunidades),
         )
 
@@ -59,37 +54,57 @@ class PerfilPublicoService:
         quantidade_amigos = await self._quantidade_amigos(usuario.id)
         avaliacoes = await self._avaliacoes(usuario.id, apenas_publicas=False)
         comunidades = await self._comunidades(usuario.id)
+        listas, total = await self._listas(usuario.id)
         return PerfilProprio(
             id=usuario.id,
             nome=usuario.nome,
             avatar_url=usuario.avatar_url,
             quantidade_amigos=quantidade_amigos,
             avaliacoes=self._serializar_avaliacoes(avaliacoes),
+            quantidade_listas=total,
             listas=[
                 ListaPerfilProprio(
-                    id=lista.id,
-                    nome=lista.nome,
-                    visibilidade=lista.visibilidade,
-                    quantidade_filmes=len(lista.movies),
-                    filmes=[CatalogoFilmesService._para_resumo(filme) for filme in lista.movies],
+                    **self._lista_publica(lista).model_dump(), visibilidade=lista.visibilidade
                 )
-                for lista in usuario.lists
+                for lista in listas
             ],
             comunidades=self._serializar_comunidades(comunidades),
         )
 
+    async def listar_publicas(self, user_id: str, pagina: int) -> list[ListaPublica]:
+        if await self._obter_usuario(user_id) is None:
+            raise PerfilNaoEncontradoError
+        listas, _ = await self._listas(user_id, apenas_publicas=True, pagina=pagina)
+        return [self._lista_publica(lista) for lista in listas]
+
     async def _obter_usuario(self, user_id: str) -> User | None:
-        return await self._session.scalar(
-            select(User)
-            .where(User.id == user_id)
-            .options(
-                selectinload(User.lists)
-                .selectinload(UserList.movies)
-                .selectinload(DimMovie.genres),
-                selectinload(User.lists)
-                .selectinload(UserList.movies)
-                .selectinload(DimMovie.reviews_summary),
+        return await self._session.get(User, user_id)
+
+    async def _listas(
+        self, user_id: str, *, apenas_publicas: bool = False, pagina: int = 1
+    ) -> tuple[list[UserList], int]:
+        consulta = select(UserList).where(UserList.user_id == user_id)
+        if apenas_publicas:
+            consulta = consulta.where(UserList.visibilidade == "publica")
+        total = await self._session.scalar(select(func.count()).select_from(consulta.subquery()))
+        listas = await self._session.scalars(
+            consulta.options(
+                selectinload(UserList.movies).selectinload(DimMovie.genres),
+                selectinload(UserList.movies).selectinload(DimMovie.reviews_summary),
             )
+            .order_by(UserList.updated_at.desc(), UserList.id.desc())
+            .offset((pagina - 1) * LISTAS_POR_PAGINA)
+            .limit(LISTAS_POR_PAGINA)
+        )
+        return list(listas), total or 0
+
+    @staticmethod
+    def _lista_publica(lista: UserList) -> ListaPublica:
+        return ListaPublica(
+            id=lista.id,
+            nome=lista.nome,
+            quantidade_filmes=len(lista.movies),
+            filmes=[CatalogoFilmesService._para_resumo(filme) for filme in lista.movies],
         )
 
     async def _quantidade_amigos(self, user_id: str) -> int:

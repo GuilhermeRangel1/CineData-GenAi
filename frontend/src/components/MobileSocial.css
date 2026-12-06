@@ -256,8 +256,7 @@
   }
 
   .friend-content .friend-profile-trigger strong,
-  .friend-content .friend-request-actions .text-button,
-  .friend-content .friend-card .text-button {
+  .friend-content .friend-request-actions .text-button {
     font-size: 15px;
   }
 
@@ -270,7 +269,7 @@
     display: none;
   }
 
-  .friend-content :is(.friend-request-actions, .friend-card) .text-button {
+  .friend-content .friend-request-actions .text-button {
     min-height: 48px;
     padding: 10px 16px;
     border-radius: 12px;
@@ -560,6 +559,34 @@
     right: 0;
   }
 
+  .chat-film-search-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .chat-film-search-close.social-mobile-only {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: var(--social-control);
+    color: var(--social-text);
+  }
+
+  .chat-film-search-close svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .community-chat-dialog .chat-composer-actions > .social-desktop-only {
+    display: none;
+  }
+
   .public-profile-dialog .public-profile {
     min-width: 0;
     padding: calc(12px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
@@ -693,14 +720,6 @@
     border-radius: 14px;
     padding: 14px 46px 14px 14px;
     background: url('../assets/mobile/user.svg') no-repeat right 14px center, var(--social-card);
-  }
-
-  .friend-content .friend-card .text-button {
-    justify-self: start;
-  }
-
-  .friend-content .friend-card .text-button::after {
-    content: ' ' attr(data-first-name) / '';
   }
 
   .list-content .virtual-list-card header {
@@ -1011,16 +1030,6 @@
   .public-profile-dialog .public-profile .public-profile-communities :is(strong, p) {
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-
-  .public-profile-dialog .public-profile-hero .public-profile-friend-add,
-  .public-profile-dialog .public-profile-hero .public-profile-friend-sent {
-    position: static;
-  }
-
-  .public-profile-dialog .public-profile-hero > div:has(.public-profile-friend-add, .public-profile-friend-sent) {
-    flex: 0 0 auto;
-    margin-left: auto;
   }
 
   .public-profile-dialog .public-profile-identity {
