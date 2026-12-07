@@ -1,8 +1,13 @@
 import { useCallback, useRef } from 'react'
-import { listarFilmes } from '../api/client'
+import { ErroDaApi, listarFilmes } from '../api/client'
 import { useResource } from '../hooks/useResource'
 import { Icon } from './Icon'
 import { MovieCard } from './MovieCard'
+import fallbackShelves from './movieShelfFallback.json'
+
+function isTemporary(error: unknown) {
+  return error instanceof TypeError || (error instanceof ErroDaApi && error.status >= 500)
+}
 
 export function MovieShelf({
   title,
@@ -20,17 +25,39 @@ export function MovieShelf({
   revision?: number
 }) {
   const loader = useCallback(
-    (signal: AbortSignal) =>
-      listarFilmes(
-        new URLSearchParams({
-          genero: genre,
-          tamanho_pagina: '12',
-          ordenar_por: 'relevancia',
-          direcao: 'desc',
-          priorizar_capa: 'true',
-        }),
-        signal,
-      ),
+    async (signal: AbortSignal) => {
+      const params = new URLSearchParams({
+        genero: genre,
+        tamanho_pagina: '12',
+        ordenar_por: 'relevancia',
+        direcao: 'desc',
+        priorizar_capa: 'true',
+      })
+      try {
+        return { movies: (await listarFilmes(params, signal)).itens, fallback: false }
+      } catch (error) {
+        if (signal.aborted || !isTemporary(error)) throw error
+      }
+
+      await new Promise((resolve) => window.setTimeout(resolve, 700))
+      signal.throwIfAborted()
+      try {
+        return { movies: (await listarFilmes(params, signal)).itens, fallback: false }
+      } catch (error) {
+        const selection = fallbackShelves[genre as keyof typeof fallbackShelves]
+        if (signal.aborted || !isTemporary(error) || !selection) throw error
+        return {
+          movies: selection.map((movie) => ({
+            ...movie,
+            url_backdrop: null,
+            generos: [],
+            nota_media: null,
+            quantidade_avaliacoes: 0,
+          })),
+          fallback: true,
+        }
+      }
+    },
     [genre],
   )
   const { data, loading, error, retry } = useResource(loader, revision)
@@ -108,12 +135,20 @@ export function MovieShelf({
             <div className="poster skeleton" key={i} />
           ))}
         </div>
-      ) : data?.itens.length ? (
-        <div className="movie-rail" ref={rail}>
-          {data.itens.map((movie) => (
-            <MovieCard key={movie.id} movie={movie} onOpen={onOpen} />
-          ))}
-        </div>
+      ) : data?.movies.length ? (
+        <>
+          {data.fallback && (
+            <p className="muted" role="status">
+              Mostrando a seleção de reserva.{' '}
+              <button className="text-button" onClick={retry}>Atualizar coleção</button>
+            </p>
+          )}
+          <div className="movie-rail" ref={rail}>
+            {data.movies.map((movie) => (
+              <MovieCard key={movie.id} movie={movie} onOpen={onOpen} showRatings={!data.fallback} />
+            ))}
+          </div>
+        </>
       ) : (
         <p className="muted">Ainda não há filmes nesta seleção.</p>
       )}

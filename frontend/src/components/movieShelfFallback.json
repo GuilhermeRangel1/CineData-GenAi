@@ -1,0 +1,78 @@
+{
+  "Animation": [
+    {
+      "id": "569094",
+      "titulo": "Spider-man: Across The Spider-verse",
+      "ano_lancamento": 2023,
+      "url_poster": "https://image.tmdb.org/t/p/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg"
+    },
+    {
+      "id": "354912",
+      "titulo": "Coco",
+      "ano_lancamento": 2017,
+      "url_poster": "https://image.tmdb.org/t/p/w500/gGEsBPAijhVUFoiNpgZXqRVWJt2.jpg"
+    },
+    {
+      "id": "378064",
+      "titulo": "A Silent Voice: The Movie",
+      "ano_lancamento": 2016,
+      "url_poster": "https://image.tmdb.org/t/p/w500/tuFaWiqX0TXoWu7DGNcmX3UW7sT.jpg"
+    },
+    {
+      "id": "315162",
+      "titulo": "Puss In Boots: The Last Wish",
+      "ano_lancamento": 2022,
+      "url_poster": "https://image.tmdb.org/t/p/w500/kuf6dutpsT0vSVehic3EZIqkOBt.jpg"
+    },
+    {
+      "id": "508442",
+      "titulo": "Soul",
+      "ano_lancamento": 2020,
+      "url_poster": "https://image.tmdb.org/t/p/w500/hm58Jw4Lw8OIeECIq5qyPYhAeRJ.jpg"
+    },
+    {
+      "id": "508965",
+      "titulo": "Klaus",
+      "ano_lancamento": 2019,
+      "url_poster": "https://image.tmdb.org/t/p/w500/q125RHUDgR4gjwh1QkfYuJLYkL.jpg"
+    }
+  ],
+  "Science Fiction": [
+    {
+      "id": "299534",
+      "titulo": "Avengers: Endgame",
+      "ano_lancamento": 2019,
+      "url_poster": "https://image.tmdb.org/t/p/w500/or06FN3Dka5tukK1e9sl16pB3iy.jpg"
+    },
+    {
+      "id": "299536",
+      "titulo": "Avengers: Infinity War",
+      "ano_lancamento": 2018,
+      "url_poster": "https://image.tmdb.org/t/p/w500/7WsyChQLEftFiDOVTGkv3hFpyyt.jpg"
+    },
+    {
+      "id": "634649",
+      "titulo": "Spider-man: No Way Home",
+      "ano_lancamento": 2021,
+      "url_poster": "https://image.tmdb.org/t/p/w500/5weKu49pzJCt06OPpjvT80efnQj.jpg"
+    },
+    {
+      "id": "447365",
+      "titulo": "Guardians Of The Galaxy Vol. 3",
+      "ano_lancamento": 2023,
+      "url_poster": "https://image.tmdb.org/t/p/w500/r2J02Z2OpNTctfOSN1Ydgii51I3.jpg"
+    },
+    {
+      "id": "263115",
+      "titulo": "Logan",
+      "ano_lancamento": 2017,
+      "url_poster": "https://image.tmdb.org/t/p/w500/fnbjcRDYn6YviCcePDnGdyAkYsB.jpg"
+    },
+    {
+      "id": "522402",
+      "titulo": "Finch",
+      "ano_lancamento": 2021,
+      "url_poster": "https://image.tmdb.org/t/p/w500/jKuDyqx7jrjiR9cDzB5pxzhJAdv.jpg"
+    }
+  ]
+}
