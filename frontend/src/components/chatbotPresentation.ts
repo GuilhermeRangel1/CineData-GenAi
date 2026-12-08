@@ -1,4 +1,5 @@
 import type { MetadadosGenAi } from '../types/api'
+import { generoEmPortugues } from '../lib/genres'
 
 const TITULOS: Record<string, string> = {
   Q01: 'Filmes com maior receita',
@@ -130,28 +131,6 @@ const UNIDADES: Record<string, string> = {
   'fração, com exibição possível em percentual': 'Percentual',
 }
 
-const GENEROS: Record<string, string> = {
-  action: 'Ação',
-  adventure: 'Aventura',
-  animation: 'Animação',
-  comedy: 'Comédia',
-  crime: 'Crime',
-  documentary: 'Documentário',
-  drama: 'Drama',
-  family: 'Família',
-  fantasy: 'Fantasia',
-  history: 'História',
-  horror: 'Terror',
-  music: 'Música',
-  mystery: 'Mistério',
-  romance: 'Romance',
-  'science fiction': 'Ficção científica',
-  'tv movie': 'Filme para TV',
-  thriller: 'Suspense',
-  war: 'Guerra',
-  western: 'Faroeste',
-}
-
 const numero = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 const moedaBrl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const moedaUsd = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' })
@@ -231,7 +210,7 @@ export function formatarCelula(column: string, value: unknown): string {
     return numero.format(value)
   }
   const text = String(value)
-  if (column === 'nome_genero') return GENEROS[text.trim().toLowerCase()] ?? text
+  if (column === 'nome_genero') return generoEmPortugues(text)
   if (column === 'nome_pessoa' && /^\d+(?:[.,]\d+)?$/.test(text.trim())) return 'Nome não informado'
   return text
 }

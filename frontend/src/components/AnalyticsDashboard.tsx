@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { obterResumoAnalytics } from '../api/client'
 import type { PontoEvolucaoAnalytics, ResumoAnalytics } from '../types/api'
+import { generoEmPortugues } from '../lib/genres'
 import { Icon } from './Icon'
 import { GenAiAnalyticsDashboard } from './GenAiAnalyticsDashboard'
 
@@ -135,7 +136,7 @@ export function AnalyticsDashboard({
                   <ol className="analytics-genre-list">
                     {dados.generos.map((genero) => (
                       <li key={genero.nome}>
-                        <span><b>{genero.nome}</b><small>{genero.nota_media !== null ? `média ${genero.nota_media.toFixed(1)}` : 'sem média'}</small></span>
+                        <span><b>{generoEmPortugues(genero.nome)}</b><small>{genero.nota_media !== null ? `média ${genero.nota_media.toFixed(1)}` : 'sem média'}</small></span>
                         <i><b style={{ width: `${(genero.quantidade / maiorGenero) * 100}%` }} /></i>
                         <strong>{numero.format(genero.quantidade)}</strong>
                       </li>
